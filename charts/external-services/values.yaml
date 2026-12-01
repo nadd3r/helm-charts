@@ -1,7 +1,7 @@
 # -- Operator image. Build it from ../../operator (see README) and push it to
 # your registry. The same image runs the health-check probes.
 image:
-  repository: ghcr.io/example/external-services-operator
+  repository: ghcr.io/nadd3r/external-services-operator
   # -- Defaults to the chart appVersion.
   tag: ""
   pullPolicy: IfNotPresent
