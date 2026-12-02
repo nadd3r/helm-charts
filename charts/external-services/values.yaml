@@ -3,7 +3,7 @@
 image:
   repository: ghcr.io/nadd3r/external-services-operator
   # -- Defaults to the chart appVersion.
-  tag: ""
+  tag: "v0.0.6"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
@@ -79,6 +79,15 @@ healthCheckPods:
   # spec.healthCheck.
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 2
+  # -- Organization CA bundle (PEM) trusted by every HTTPS health check that
+  # doesn't set spec.healthCheck.tls.caBundle itself. It's trusted in addition
+  # to the public CAs. Set configMapName OR secretName; the object must exist
+  # in each ExternalService namespace (cert-manager trust-manager can
+  # distribute one). Where it's missing, checks use the public CAs only.
+  defaultCABundle:
+    configMapName: ""
+    secretName: ""
+    key: ca.crt
 
 serviceAccount:
   create: true
@@ -89,10 +98,10 @@ rbac:
   create: true
 
 metrics:
-  enabled: true
+  enabled: false
   port: 8080
   service:
-    enabled: false
+    enabled: true
     type: ClusterIP
     annotations: {}
 
