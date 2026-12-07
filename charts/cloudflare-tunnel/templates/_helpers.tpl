@@ -11,23 +11,23 @@ We truncate at 63 chars because some Kubernetes name fields are limited to this 
 If release name contains chart name it will be used as a full name.
 */}}
 {{- define "cloudflare-tunnel.fullname" -}}
-{{- if .Values.fullnameOverride }}
+  {{- if .Values.fullnameOverride }}
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
-{{- else }}
-{{- $name := default .Chart.Name .Values.nameOverride }}
-{{- if contains $name .Release.Name }}
+  {{- else }}
+    {{- $name := default .Chart.Name .Values.nameOverride }}
+    {{- if contains $name .Release.Name }}
 {{- .Release.Name | trunc 63 | trimSuffix "-" }}
-{{- else }}
-{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
-{{- end }}
-{{- end }}
+    {{- else }}
+      {{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
+    {{- end }}
+  {{- end }}
 {{- end }}
 
 {{/*
 Create chart name and version as used by the chart label.
 */}}
 {{- define "cloudflare-tunnel.chart" -}}
-{{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+  {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
@@ -36,9 +36,9 @@ Common labels
 {{- define "cloudflare-tunnel.labels" -}}
 helm.sh/chart: {{ include "cloudflare-tunnel.chart" . }}
 {{ include "cloudflare-tunnel.selectorLabels" . }}
-{{- if .Chart.AppVersion }}
+  {{- if .Chart.AppVersion }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
-{{- end }}
+  {{- end }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
@@ -54,9 +54,40 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 Create the name of the service account to use
 */}}
 {{- define "cloudflare-tunnel.serviceAccountName" -}}
-{{- if .Values.serviceAccount.create }}
+  {{- if .Values.serviceAccount.create }}
 {{- default (include "cloudflare-tunnel.fullname" .) .Values.serviceAccount.name }}
-{{- else }}
+  {{- else }}
 {{- default "default" .Values.serviceAccount.name }}
+  {{- end }}
 {{- end }}
+
+{{/*
+Return "true" if the chart needs to render its own Secret.
+*/}}
+{{- define "cloudflare-tunnel.secretNeeded" -}}
+  {{- $cf := .Values.cloudflared }}
+  {{- $token := and (eq $cf.mode "token") (not $cf.token.existingSecret.name) }}
+  {{- $credentials := and (eq $cf.mode "local") (not $cf.credentials.existingSecret.name) }}
+  {{- if or $token $credentials }}
+true
+  {{- end -}}
+{{- end }}
+
+{{/*
+Return "true" if the chart needs to render its own ConfigMap.
+*/}}
+{{- define "cloudflare-tunnel.configMapNeeded" -}}
+  {{- $cf := .Values.cloudflared }}
+  {{- if and $cf.config.ingress (not $cf.config.existingConfigMap.name) }}
+true
+  {{- end -}}
+{{- end }}
+
+{{/*
+Return "true" if a config.yaml is mounted into the pod.
+*/}}
+{{- define "cloudflare-tunnel.configEnabled" -}}
+  {{- if or (include "cloudflare-tunnel.configMapNeeded" .) .Values.cloudflared.config.existingConfigMap.name }}
+true
+  {{- end -}}
 {{- end }}

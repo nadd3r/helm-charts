@@ -1,0 +1,17 @@
+{{- if (include "cloudflare-tunnel.configMapNeeded" .) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "cloudflare-tunnel.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cloudflare-tunnel.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- with .Values.cloudflared.config.originRequest }}
+    originRequest:
+      {{- tpl (toYaml .) $ | nindent 6 }}
+    {{- end }}
+    ingress:
+      {{- tpl (toYaml .Values.cloudflared.config.ingress) . | nindent 6 }}
+{{- end }}

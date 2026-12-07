@@ -1,15 +1,22 @@
+{{- if .Values.metrics.service.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "cloudflare-tunnel.fullname" . }}
+  name: {{ include "cloudflare-tunnel.fullname" . }}-metrics
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "cloudflare-tunnel.labels" . | nindent 4 }}
+  {{- with .Values.metrics.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
-  type: {{ .Values.service.type }}
+  type: {{ .Values.metrics.service.type }}
   ports:
-    - port: {{ .Values.service.port }}
-      targetPort: http
+    - port: {{ .Values.metrics.port }}
+      targetPort: metrics
       protocol: TCP
-      name: http
+      name: metrics
   selector:
     {{- include "cloudflare-tunnel.selectorLabels" . | nindent 4 }}
+{{- end }}
