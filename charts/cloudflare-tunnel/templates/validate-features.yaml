@@ -1,0 +1,36 @@
+{{- $cf := .Values.cloudflared -}}
+
+{{- /* Mode validation */ -}}
+{{- if not (has $cf.mode (list "token" "local")) }}
+  {{- fail (printf "cloudflared.mode must be either `token` or `local`, got `%s`." $cf.mode) }}
+{{- end }}
+
+{{- /* Token mode validation */ -}}
+{{- if eq $cf.mode "token" }}
+  {{- if and (not $cf.token.existingSecret.name) (empty $cf.token.value) }}
+    {{- fail "cloudflared.mode is `token` but no token is set. You must supply cloudflared.token.value or cloudflared.token.existingSecret.name." }}
+  {{- end }}
+{{- end }}
+
+{{- /* Local mode validation */ -}}
+{{- if eq $cf.mode "local" }}
+  {{- if empty $cf.tunnelId }}
+    {{- fail "cloudflared.mode is `local` but cloudflared.tunnelId is not set." }}
+  {{- end }}
+  {{- if and (not $cf.credentials.existingSecret.name) (empty $cf.credentials.value) }}
+    {{- fail "cloudflared.mode is `local` but no credentials are set. You must supply cloudflared.credentials.value or cloudflared.credentials.existingSecret.name." }}
+  {{- end }}
+  {{- if and (not $cf.config.existingConfigMap.name) (empty $cf.config.ingress) }}
+    {{- fail "cloudflared.mode is `local` but no ingress rules are set. You must supply cloudflared.config.ingress or cloudflared.config.existingConfigMap.name." }}
+  {{- end }}
+{{- end }}
+
+{{- /* ServiceMonitor validation */ -}}
+{{- if and .Values.metrics.serviceMonitor.enabled (not .Values.metrics.service.enabled) }}
+  {{- fail "metrics.serviceMonitor.enabled requires metrics.service.enabled to be true." }}
+{{- end }}
+
+{{- /* Post-quantum validation */ -}}
+{{- if and $cf.postQuantum (eq $cf.protocol "http2") }}
+  {{- fail "cloudflared.postQuantum is not supported when cloudflared.protocol is `http2`." }}
+{{- end }}
