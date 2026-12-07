@@ -7,7 +7,7 @@ sources:
   - https://github.com/cloudflare/cloudflared
   - https://hub.docker.com/r/cloudflare/cloudflared
   - https://github.com/nadd3r/helm-charts
-version: 0.0.1
+version: 0.1.0
 appVersion: "2026.12.0"
 maintainers:
   - name: David Nader
