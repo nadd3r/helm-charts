@@ -90,7 +90,7 @@ data:
 
     sessionTimeout: {{ .Values.sillytavern.sessionTimeout }}
     disableCsrfProtection: {{ .Values.sillytavern.disableCsrfProtection }}
-    securityOverride: {{ .Values.sillytavern.seecurityOverride }}
+    securityOverride: {{ .Values.sillytavern.securityOverride }}
     logging:
       enableAccessLog: {{ .Values.sillytavern.logging.enableAccessLog }}
       minLogLevel: {{ .Values.sillytavern.logging.minLogLevel }}
