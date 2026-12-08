@@ -49,14 +49,3 @@ Selector labels
 app.kubernetes.io/name: {{ include "eso-configs.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
-
-{{/*
-Create the name of the service account to use
-*/}}
-{{- define "eso-configs.serviceAccountName" -}}
-{{- if .Values.serviceAccount.create }}
-{{- default (include "eso-configs.fullname" .) .Values.serviceAccount.name }}
-{{- else }}
-{{- default "default" .Values.serviceAccount.name }}
-{{- end }}
-{{- end }}
