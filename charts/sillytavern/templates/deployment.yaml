@@ -119,8 +119,11 @@ spec:
           envFrom:
           - secretRef:
               name: {{ include "sillytavern.fullname" . }}-secrets
-          {{- else if and .Values.sillytavern.basicAuthUser.existingSecret.name .Values.sillytavern.basicAuthMode }}
-          envFrom:
+          {{- end }}
+          {{- $basicAuthExisting := and .Values.sillytavern.basicAuthMode .Values.sillytavern.basicAuthUser.existingSecret.name }}
+          {{- if or $basicAuthExisting .Values.extraEnv }}
+          env:
+          {{- if $basicAuthExisting }}
           - name: SILLYTAVERN_BASICAUTHUSER_USERNAME
             valueFrom:
               secretKeyRef:
@@ -133,8 +136,8 @@ spec:
                 key: {{ .Values.sillytavern.basicAuthUser.existingSecret.passwordKey }}
           {{- end }}
           {{- with .Values.extraEnv }}
-          env:
-            {{- toYaml . | nindent 12 }}
+            {{- toYaml . | nindent 10 }}
+          {{- end }}
           {{- end }}
           volumeMounts:
           - mountPath: /home/node/app/config/config.yaml
