@@ -50,44 +50,51 @@ url = "https://github.com/cilium/cilium-cli/releases/download/v0.20.3/cilium-win
 url_api = "https://api.github.com/repos/cilium/cilium-cli/releases/assets/739456161"
 
 [[tools."github:digitalstudium/helmfmt"]]
-version = "0.7.0"
+version = "0.7.2"
 backend = "github:digitalstudium/helmfmt"
 specifiers = ["latest"]
 
 [tools."github:digitalstudium/helmfmt"."platforms.linux-arm64"]
-checksum = "sha256:06bf4a4f78fa4028d3ced7772d5d55718d82a63bb10456c9ec59619a5f96b7e4"
-url = "https://github.com/digitalstudium/helmfmt/releases/download/v0.7.0/helmfmt_Linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/digitalstudium/helmfmt/releases/assets/594874540"
+checksum = "sha256:81865adc988aef8aaeb0e506ef6db16837e7972e1cf1b61c2a49d5ad9691b552"
+checksum_source = "mise-versions"
+url = "https://github.com/digitalstudium/helmfmt/releases/download/v0.7.2/helmfmt_Linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/digitalstudium/helmfmt/releases/assets/870649162"
 
 [tools."github:digitalstudium/helmfmt"."platforms.linux-arm64-musl"]
-checksum = "sha256:06bf4a4f78fa4028d3ced7772d5d55718d82a63bb10456c9ec59619a5f96b7e4"
-url = "https://github.com/digitalstudium/helmfmt/releases/download/v0.7.0/helmfmt_Linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/digitalstudium/helmfmt/releases/assets/594874540"
+checksum = "sha256:81865adc988aef8aaeb0e506ef6db16837e7972e1cf1b61c2a49d5ad9691b552"
+checksum_source = "mise-versions"
+url = "https://github.com/digitalstudium/helmfmt/releases/download/v0.7.2/helmfmt_Linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/digitalstudium/helmfmt/releases/assets/870649162"
 
 [tools."github:digitalstudium/helmfmt"."platforms.linux-x64"]
-checksum = "sha256:56d1724e08188bfda84f32eaf447a0fba7f67c60b1423691e94a2ab3783d66b3"
-url = "https://github.com/digitalstudium/helmfmt/releases/download/v0.7.0/helmfmt_Linux_x86_64.tar.gz"
-url_api = "https://api.github.com/repos/digitalstudium/helmfmt/releases/assets/594874541"
+checksum = "sha256:6aaa60aeae4d7a925cf4b8f9cf2db9664a7dc5c01b611c5c1e98969b7d6dc5de"
+checksum_source = "mise-versions"
+url = "https://github.com/digitalstudium/helmfmt/releases/download/v0.7.2/helmfmt_Linux_x86_64.tar.gz"
+url_api = "https://api.github.com/repos/digitalstudium/helmfmt/releases/assets/870649159"
 
 [tools."github:digitalstudium/helmfmt"."platforms.linux-x64-musl"]
-checksum = "sha256:56d1724e08188bfda84f32eaf447a0fba7f67c60b1423691e94a2ab3783d66b3"
-url = "https://github.com/digitalstudium/helmfmt/releases/download/v0.7.0/helmfmt_Linux_x86_64.tar.gz"
-url_api = "https://api.github.com/repos/digitalstudium/helmfmt/releases/assets/594874541"
+checksum = "sha256:6aaa60aeae4d7a925cf4b8f9cf2db9664a7dc5c01b611c5c1e98969b7d6dc5de"
+checksum_source = "mise-versions"
+url = "https://github.com/digitalstudium/helmfmt/releases/download/v0.7.2/helmfmt_Linux_x86_64.tar.gz"
+url_api = "https://api.github.com/repos/digitalstudium/helmfmt/releases/assets/870649159"
 
 [tools."github:digitalstudium/helmfmt"."platforms.macos-arm64"]
-checksum = "sha256:4de4d9425f41c5ac3cb79a745609a1e086d087072eafba48e59424091da77ef4"
-url = "https://github.com/digitalstudium/helmfmt/releases/download/v0.7.0/helmfmt_Darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/digitalstudium/helmfmt/releases/assets/594874565"
+checksum = "sha256:9649df5c591c04c40bcb72c3d0efdfbbe37f0fbd5486e2792e28a58f3f73ceb5"
+checksum_source = "mise-versions"
+url = "https://github.com/digitalstudium/helmfmt/releases/download/v0.7.2/helmfmt_Darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/digitalstudium/helmfmt/releases/assets/870649158"
 
 [tools."github:digitalstudium/helmfmt"."platforms.macos-x64"]
-checksum = "sha256:fb0531e4844695360c9e0979e538f1eaeea9faeb49bb24e39e90590840cade46"
-url = "https://github.com/digitalstudium/helmfmt/releases/download/v0.7.0/helmfmt_Darwin_x86_64.tar.gz"
-url_api = "https://api.github.com/repos/digitalstudium/helmfmt/releases/assets/594874567"
+checksum = "sha256:191a196729033e8ece07b1e702bd8d7acfb5fdfabdd99590abc0d433d9fa5d62"
+checksum_source = "mise-versions"
+url = "https://github.com/digitalstudium/helmfmt/releases/download/v0.7.2/helmfmt_Darwin_x86_64.tar.gz"
+url_api = "https://api.github.com/repos/digitalstudium/helmfmt/releases/assets/870649219"
 
 [tools."github:digitalstudium/helmfmt"."platforms.windows-x64"]
-checksum = "sha256:43091637ea68b297322b6cd69f3711c822195150de2e704705203f4d1ed3377c"
-url = "https://github.com/digitalstudium/helmfmt/releases/download/v0.7.0/helmfmt_Windows_x86_64.tar.gz"
-url_api = "https://api.github.com/repos/digitalstudium/helmfmt/releases/assets/594874542"
+checksum = "sha256:7a05ba73d90b544daef0ab263a32dcf829347875f4d98b43c8accb4aa1578c19"
+checksum_source = "mise-versions"
+url = "https://github.com/digitalstudium/helmfmt/releases/download/v0.7.2/helmfmt_Windows_x86_64.tar.gz"
+url_api = "https://api.github.com/repos/digitalstudium/helmfmt/releases/assets/870649156"
 
 [[tools.go]]
 version = "1.27.4"
