@@ -2,18 +2,19 @@ apiVersion: v2
 name: eso-configs
 description: A simple chart to handle External Secrets Operator configurations via Helm.
 type: application
-version: 0.2.5
+version: 0.3.0
 appVersion: "2.12.0"
+home: https://external-secrets.io
 icon: https://external-secrets.io/latest/pictures/eso-round-logo.svg
 sources:
-  - https://external-secrets.io/latest/
-  - https://github.com/nadd3r/helm-charts
+  - https://github.com/external-secrets/external-secrets
+  - https://github.com/nadd3r/helm-charts/tree/main/charts/eso-configs
+keywords:
+  - external-secrets
+  - secrets
+  - operator
+  - configs
 maintainers:
   - name: David Nader
     email: noreply@sud0.net
     url: https://github.com/nadd3r
-keywords:
-  - external
-  - secrets
-  - operator
-  - configs

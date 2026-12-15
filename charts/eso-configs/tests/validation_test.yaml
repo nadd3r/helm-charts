@@ -1,0 +1,31 @@
+suite: validation
+templates:
+  - templates/validate-features.yaml
+tests:
+  - it: passes with the default values
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects a list instead of a map
+    set:
+      secretStores:
+        - name: a
+    asserts:
+      - failedTemplate:
+          errorPattern: "secretStores must be a map"
+
+  - it: rejects an entry that is not a map
+    set:
+      externalSecrets:
+        a: foo
+    asserts:
+      - failedTemplate:
+          errorPattern: "externalSecrets.a must be a map"
+
+  - it: rejects a non-list extraObjects
+    set:
+      extraObjects:
+        foo: bar
+    asserts:
+      - failedTemplate:
+          errorPattern: "extraObjects must be a list"

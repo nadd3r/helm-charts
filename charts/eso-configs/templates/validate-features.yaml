@@ -1,0 +1,17 @@
+{{- /* Resource map validation: each value is a map of resource name to spec */}}
+{{- range $key := list "clusterSecretStores" "secretStores" "externalSecrets" "secrets" }}
+  {{- $value := index $.Values $key }}
+  {{- if not (kindIs "map" $value) }}
+    {{- fail (printf "%s must be a map of resource names to their spec." $key) }}
+  {{- end }}
+  {{- range $name, $spec := $value }}
+    {{- if not (kindIs "map" $spec) }}
+      {{- fail (printf "%s.%s must be a map." $key $name) }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+
+{{- /* extraObjects validation */}}
+{{- if not (kindIs "slice" .Values.extraObjects) }}
+  {{- fail "extraObjects must be a list of Kubernetes manifests." }}
+{{- end }}

@@ -1,92 +1,79 @@
-# -- Define any Cluster Secret Stores. 
-# Format should be the name of the store and then the spec underneath
+# Default values for eso-configs.
+# Every value is documented in the chart README, grouped by section.
+
+# -- Override the chart name.
+# @section -- Common
+nameOverride: ""
+# -- Override the fully qualified app name.
+# @section -- Common
+fullnameOverride: ""
+# -- Labels added to every resource (templated).
+# @section -- Common
+commonLabels: {}
+# -- Annotations added to every resource (templated).
+# @section -- Common
+commonAnnotations: {}
+# -- Extra Kubernetes manifests to deploy alongside the chart (templated).
+# @section -- Common
+extraObjects: []
+#  - apiVersion: v1
+#    kind: ConfigMap
+#    metadata:
+#      name: example
+#    data:
+#      key: value
+
+# -- ClusterSecretStores, as a map of store name to its `spec`. Not templated.
+# @section -- External Secrets
 clusterSecretStores: {}
-  # main1:
-  #   provider:
-  #     gitlab:
-  #       url: https://gitlab.example.com
-  #       auth:
-  #         SecretRef:
-  #           accessToken:
-  #             name: access
-  #             key: token
-  #             namespace: default
-  #       projectID: "12345"
-  #       inheritFromGroups: false
+#  vault:
+#    provider:
+#      vault:
+#        server: https://vault.example.com
+#        path: secret
+#        version: v2
+#        auth:
+#          kubernetes:
+#            mountPath: kubernetes
+#            role: eso
+#            serviceAccountRef:
+#              name: external-secrets
+#              namespace: external-secrets
 
-  # main2:
-  #   provider:
-  #     vault:
-  #       server: https://vault-b.example.com
-  #       path: secret
-  #       version: "v2"
-  #       auth:
-  #         kubernetes:
-  #           mountPath: kubernetes
-  #           role: eso
-  #           serviceAccountRef:
-  #             name: external-secrets
-  #             namespace: external-secrets
-
-# -- Define any Secret Stores. 
-# Format should be the name of the store and then the spec underneath
+# -- SecretStores in the release namespace, as a map of store name to its `spec`. Not templated.
+# @section -- External Secrets
 secretStores: {}
-  # main1:
-  #   provider:
-  #     gitlab:
-  #       url: https://gitlab.example.com
-  #       auth:
-  #         SecretRef:
-  #           accessToken:
-  #             name: access
-  #             key: token
-  #             namespace: default
-  #       projectID: "12345"
-  #       inheritFromGroups: false
+#  gitlab:
+#    provider:
+#      gitlab:
+#        url: https://gitlab.example.com
+#        auth:
+#          SecretRef:
+#            accessToken:
+#              name: gitlab-token
+#              key: token
+#        projectID: "12345"
 
-  # main2:
-  #   provider:
-  #     vault:
-  #       server: https://vault-b.example.com
-  #       path: secret
-  #       version: "v2"
-  #       auth:
-  #         kubernetes:
-  #           mountPath: kubernetes
-  #           role: eso
-  #           serviceAccountRef:
-  #             name: external-secrets
-  #             namespace: external-secrets
-
-# -- Define any External Secrets. 
-# Format should be the name of the store and then the spec underneath
+# -- ExternalSecrets in the release namespace, as a map of ExternalSecret name to its `spec`. Not templated, so
+# ESO `target.template` expressions are passed through unchanged.
+# @section -- External Secrets
 externalSecrets: {}
-  # example1:
-  #   refreshInterval: 1h0m0s
-  #   secreetStoreRef:
-  #     kind: SecretStore
-  #     name: main1
-  #   target:
-  #     name: example1
-  #     creationPolicy: Owner
-  #   data:
-  #     - secretKey: key
-  #       remoteRef:
-  #         key: mykey
+#  example:
+#    refreshInterval: 1h
+#    secretStoreRef:
+#      kind: SecretStore
+#      name: gitlab
+#    target:
+#      name: example
+#      creationPolicy: Owner
+#    data:
+#      - secretKey: key
+#        remoteRef:
+#          key: mykey
 
-# -- Define any Secrets. 
-# Format should be the name of the secret and then the data underneath
+# -- Opaque Secrets in the release namespace, as a map of Secret name to its `stringData`. Useful for store
+# credentials. Not templated.
+# @section -- External Secrets
 secrets: {}
-  # mysecret:
-  #   username: user
-  #   password: pass
-
-# -- Define any extra objects you would like to include. 
-# This requires the full manifest file to be defined.
-extraObjects: {}
-# - apiVersion: v1
-#   kind: ConfigMap
-#   metadata:
-#     name: example1
-#   data:
-#     options: myoptions
+#  gitlab-token:
+#    token: glpat-xxxxxxxx
