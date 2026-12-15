@@ -1,0 +1,143 @@
+{{- /*
+Shared helm-docs templates for every chart in this repository.
+
+Each chart's README.md.gotmpl provides the chart-specific content (title, logo,
+extra prerequisites, configuration examples and limitations) and includes these
+templates for the sections that are the same everywhere.
+
+Generate the READMEs from the repository root with:
+
+  helm-docs --chart-search-root=charts --sort-values-order=file \
+    --template-files=charts/_templates.gotmpl --template-files=README.md.gotmpl
+
+Overridable templates: a chart's README.md.gotmpl can redefine these to change
+the shared sections.
+  repo.installArgs  Extra arguments appended to the install command (e.g. required values).
+*/ -}}
+
+{{- define "repo.ociRepository" -}}
+oci://ghcr.io/nadd3r/helm-charts
+{{- end -}}
+
+{{- define "repo.issueLink" -}}
+https://github.com/nadd3r/helm-charts/issues/new?assignees=nadd3r&labels=bug&template=bug_report.yaml&name={{ .Name }}&version={{ .Version }}
+{{- end -}}
+
+{{- define "repo.installArgs" -}}
+{{- end -}}
+
+{{- /* Badges, description and homepage. */ -}}
+{{- define "repo.intro" -}}
+{{ template "chart.badgesSection" . }}
+
+{{ template "chart.description" . }}
+
+{{ template "chart.homepageLine" . }}
+{{- end -}}
+
+{{- /* Notice for charts that package software maintained by someone else. */ -}}
+{{- define "repo.upstreamNotice" -}}
+> [!NOTE]
+> This chart is not maintained by the upstream project. Report any issues with the chart
+> [here]({{ template "repo.issueLink" . }}).
+{{- end -}}
+
+{{- /* Notice for charts that package software maintained in this organization. */ -}}
+{{- define "repo.issuesNotice" -}}
+> [!NOTE]
+> Report any issues with the chart [here]({{ template "repo.issueLink" . }}).
+{{- end -}}
+
+{{- /* Prerequisites. A chart can append its own bullet points directly after this template. */ -}}
+{{- define "repo.prerequisites" -}}
+## Prerequisites
+
+- Helm 3.8+ (OCI registry support)
+{{- if .KubeVersion }}
+- Kubernetes `{{ .KubeVersion }}`
+{{- end }}
+{{- end -}}
+
+{{- /* Install and verify instructions. */ -}}
+{{- define "repo.install" -}}
+## Installing the Chart
+
+Charts are published as OCI artifacts to the GitHub Container Registry.
+To install the chart with the release name `{{ .Name }}`:
+
+```console
+helm install {{ .Name }} {{ template "repo.ociRepository" . }}/{{ .Name }} --version {{ .Version }}{{ template "repo.installArgs" . }}
+```
+
+### Verifying the Chart
+
+Every release is signed with [Cosign](https://docs.sigstore.dev/cosign/) keyless signing.
+To verify the signature before installing:
+
+```console
+cosign verify ghcr.io/nadd3r/helm-charts/{{ .Name }}:{{ .Version }} \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity https://github.com/nadd3r/helm-charts/.github/workflows/release-charts.yaml@refs/heads/main
+```
+{{- end -}}
+
+{{- /* Upgrade instructions. A chart can follow this with `### To x.y.z` notes for breaking changes. */ -}}
+{{- define "repo.upgrade" -}}
+## Upgrading the Chart
+
+```console
+helm upgrade {{ .Name }} {{ template "repo.ociRepository" . }}/{{ .Name }} --version {{ .Version }} -f values.yaml
+```
+
+While the chart is below `1.0.0`, a minor version bump (`0.x.0`) may rename or move values. Read the notes below
+before upgrading across one.
+{{- end -}}
+
+{{- /* Uninstall instructions. A chart can follow this with notes about resources that are kept or deleted. */ -}}
+{{- define "repo.uninstall" -}}
+## Uninstalling the Chart
+
+```console
+helm uninstall {{ .Name }}
+```
+
+This removes all the Kubernetes resources associated with the chart and deletes the release.
+{{- end -}}
+
+{{- /* General configuration instructions. Chart-specific examples follow as `###` subsections. */ -}}
+{{- define "repo.configuration" -}}
+## Configuration
+
+Every parameter is listed in the [Values](#values) section below. The [values.yaml](./values.yaml) file contains
+the same documentation along with commented-out examples.
+
+Specify each parameter using the `--set key=value[,key=value]` argument, or provide a YAML file with `-f`:
+
+```console
+helm install {{ .Name }} {{ template "repo.ociRepository" . }}/{{ .Name }} -f values.yaml
+```
+
+Values marked as _templated_ are rendered with Helm's `tpl` function, so they can reference other values or
+release information such as `{{ "{{" }} .Release.Namespace {{ "}}" }}`.
+
+Every chart supports these common values:
+
+| Value | Description |
+| ----- | ----------- |
+| `nameOverride` / `fullnameOverride` | Override the generated resource names. |
+| `commonLabels` / `commonAnnotations` | Labels and annotations added to every resource. |
+| `extraObjects` | Extra Kubernetes manifests deployed with the release. |
+{{- end -}}
+
+{{- /* Maintainers, source code, values table and footer. */ -}}
+{{- define "repo.reference" -}}
+## Maintainers
+
+{{ template "chart.maintainersTable" . }}
+
+{{ template "chart.sourcesSection" . }}
+
+{{ template "chart.valuesSection" . }}
+
+{{ template "helm-docs.versionFooter" . }}
+{{- end -}}

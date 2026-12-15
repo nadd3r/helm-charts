@@ -2,67 +2,89 @@
 
 <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/cloudflared.png" align="right" width="92" alt="cloudflared logo">
 
-![Version: 0.0.1](https://img.shields.io/badge/Version-0.0.1-informational?style=flat-square)
-![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
-![AppVersion: 2026.12.0](https://img.shields.io/badge/AppVersion-2026.12.0-informational?style=flat-square)
+![Version: 0.2.0](https://img.shields.io/badge/Version-0.2.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2026.12.0](https://img.shields.io/badge/AppVersion-2026.12.0-informational?style=flat-square)
 
 Provides a secure way to connect your resources to Cloudflare.
 
 **Homepage:** <https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/>
 
-**This chart is not maintained by the upstream project and any issues with the chart should be raised
-[here](https://github.com/nadd3r/helm-charts/issues/new?assignees=nadd3r&labels=bug&template=bug_report.yaml&name=cloudflare-tunnel&version=0.0.1)**
+> [!NOTE]
+> This chart is not maintained by the upstream project. Report any issues with the chart
+> [here](https://github.com/nadd3r/helm-charts/issues/new?assignees=nadd3r&labels=bug&template=bug_report.yaml&name=cloudflare-tunnel&version=0.2.0).
 
-## Maintainers
+## Prerequisites
 
-| Name | Email | Url |
-| ---- | ------ | --- |
-| David Nader | <noreply@sud0.net> | <https://github.com/nadd3r> |
-
-## Source Code
-
-* <https://github.com/cloudflare/cloudflared>
-* <https://hub.docker.com/r/cloudflare/cloudflared>
-* <https://github.com/nadd3r/helm-charts>
+- Helm 3.8+ (OCI registry support)
+- A Cloudflare Tunnel: a tunnel token for `token` mode, or a tunnel ID and credentials file for `local` mode
 
 ## Installing the Chart
 
-To install the chart with the release name `cloudflare-tunnel`
-
-### OCI
+Charts are published as OCI artifacts to the GitHub Container Registry.
+To install the chart with the release name `cloudflare-tunnel`:
 
 ```console
-helm install cloudflare-tunnel oci://ghcr.io/nadd3r/helm-charts/cloudflare-tunnel \
+helm install cloudflare-tunnel oci://ghcr.io/nadd3r/helm-charts/cloudflare-tunnel --version 0.2.0 \
   --set cloudflared.token.value=<tunnel-token>
 ```
 
-### Uninstalling the Chart
+### Verifying the Chart
 
-To uninstall the `cloudflare-tunnel` deployment
+Every release is signed with [Cosign](https://docs.sigstore.dev/cosign/) keyless signing.
+To verify the signature before installing:
+
+```console
+cosign verify ghcr.io/nadd3r/helm-charts/cloudflare-tunnel:0.2.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity https://github.com/nadd3r/helm-charts/.github/workflows/release-charts.yaml@refs/heads/main
+```
+
+## Upgrading the Chart
+
+```console
+helm upgrade cloudflare-tunnel oci://ghcr.io/nadd3r/helm-charts/cloudflare-tunnel --version 0.2.0 -f values.yaml
+```
+
+While the chart is below `1.0.0`, a minor version bump (`0.x.0`) may rename or move values. Read the notes below
+before upgrading across one.
+
+### To 0.2.0
+
+- `additionalVolumes` and `additionalVolumeMounts` were renamed to `extraVolumes` and `extraVolumeMounts`.
+- `metrics.serviceMonitor.enabled` now creates the metrics Service itself instead of requiring
+  `metrics.service.enabled`. The metrics Service has the `app.kubernetes.io/component: metrics` label and the
+  ServiceMonitor selects on it.
+- New values: `commonLabels`, `commonAnnotations`, `priorityClassName`, `startupProbe`, `extraEnvFrom` and
+  `metrics.serviceMonitor.namespace`, `relabelings` and `metricRelabelings`.
+
+## Uninstalling the Chart
 
 ```console
 helm uninstall cloudflare-tunnel
 ```
 
-The command removes all the Kubernetes components associated with the chart and deletes the release.
+This removes all the Kubernetes resources associated with the chart and deletes the release.
 
 ## Configuration
 
-Read through the [values.yaml](./values.yaml) file. It has several commented out suggested values.
+Every parameter is listed in the [Values](#values) section below. The [values.yaml](./values.yaml) file contains
+the same documentation along with commented-out examples.
 
-Specify each parameter using the `--set key=value[,key=value]` argument to `helm install`.
-
-```console
-helm install cloudflare-tunnel \
-  --set cloudflared.token.existingSecret.name=cloudflare-tunnel-secret \
-    oci://ghcr.io/nadd3r/helm-charts/cloudflare-tunnel
-```
-
-Alternatively, a YAML file that specifies the values for the above parameters can be provided while installing the chart.
+Specify each parameter using the `--set key=value[,key=value]` argument, or provide a YAML file with `-f`:
 
 ```console
 helm install cloudflare-tunnel oci://ghcr.io/nadd3r/helm-charts/cloudflare-tunnel -f values.yaml
 ```
+
+Values marked as _templated_ are rendered with Helm's `tpl` function, so they can reference other values or
+release information such as `{{ .Release.Namespace }}`.
+
+Every chart supports these common values:
+
+| Value | Description |
+| ----- | ----------- |
+| `nameOverride` / `fullnameOverride` | Override the generated resource names. |
+| `commonLabels` / `commonAnnotations` | Labels and annotations added to every resource. |
+| `extraObjects` | Extra Kubernetes manifests deployed with the release. |
 
 ### Tunnel Modes
 
@@ -83,7 +105,8 @@ cloudflared:
 
 #### `local`
 
-For tunnels managed locally with `cloudflared tunnel create`. Requires the tunnel ID, the contents of the credentials JSON file and ingress rules.
+For tunnels managed locally with `cloudflared tunnel create`. Requires the tunnel ID, the contents of the
+credentials JSON file and ingress rules.
 
 ```yaml
 cloudflared:
@@ -102,76 +125,151 @@ cloudflared:
 
 Ingress rules can also be supplied with `cloudflared.config.existingConfigMap`.
 
-### Metrics
+### Metrics and Probes
 
-The metrics server always runs in the pod because it also serves the `/ready` endpoint used by the liveness and readiness probes.
-`metrics.service.enabled` creates a Service for it and `metrics.serviceMonitor.enabled` creates a Prometheus Operator ServiceMonitor.
+The metrics server always runs in the pod because it also serves the `/ready` endpoint, which can be used for
+liveness and readiness probes:
+
+```yaml
+livenessProbe:
+  httpGet:
+    path: /ready
+    port: metrics
+readinessProbe:
+  httpGet:
+    path: /ready
+    port: metrics
+```
+
+`metrics.service.enabled` creates a Service for it and `metrics.serviceMonitor.enabled` creates a Prometheus
+Operator ServiceMonitor. Enabling the ServiceMonitor also creates the Service.
 
 ## Limitations
 
 - The last ingress rule must be a catch-all (e.g. `service: http_status:404`), otherwise cloudflared will fail to start.
 - `cloudflared.postQuantum` is not supported when `cloudflared.protocol` is `http2`.
-- `metrics.serviceMonitor.enabled` requires `metrics.service.enabled`.
+
+## Maintainers
+
+| Name | Email | URL |
+| ---- | ------ | --- |
+| David Nader | <noreply@sud0.net> | <https://github.com/nadd3r> |
+
+## Source Code
+
+* <https://github.com/cloudflare/cloudflared>
+* <https://hub.docker.com/r/cloudflare/cloudflared>
+* <https://github.com/nadd3r/helm-charts/tree/main/charts/cloudflare-tunnel>
 
 ## Values
 
+### Common
+
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| additionalVolumeMounts | list | `[]` |  |
-| additionalVolumes | list | `[]` |  |
-| affinity | object | `{}` |  |
-| cloudflared.config.existingConfigMap.key | string | `"config.yaml"` | Key in the existing ConfigMap holding config.yaml. |
-| cloudflared.config.existingConfigMap.name | string | `""` | Use an existing ConfigMap for config.yaml. When set, `ingress` and `originRequest` are ignored. |
-| cloudflared.config.ingress | list | `[]` | Ingress rules (templated). The last rule must be a catch-all. |
-| cloudflared.config.originRequest | object | `{}` | Default origin request settings applied to all ingress rules. |
-| cloudflared.credentials.existingSecret.key | string | `"credentials.json"` | Key in the existing Secret holding the credentials JSON. |
-| cloudflared.credentials.existingSecret.name | string | `""` | Use an existing Secret for the credentials instead of `credentials.value`. |
-| cloudflared.credentials.value | string | `""` | Contents of the tunnel credentials JSON file. Required when `mode` is `local`. |
-| cloudflared.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn`, `error` or `fatal`. |
-| cloudflared.mode | string | `"token"` | Tunnel mode. `token` for a remotely-managed tunnel (configured in the Cloudflare dashboard) or `local` for a locally-managed tunnel (credentials file and ingress rules). |
-| cloudflared.postQuantum | bool | `false` | Enable post-quantum encryption. Not supported with `http2`. |
-| cloudflared.protocol | string | `"auto"` | Transport protocol: `auto`, `quic` or `http2`. |
-| cloudflared.token.existingSecret.key | string | `"TUNNEL_TOKEN"` | Key in the existing Secret holding the tunnel token. |
-| cloudflared.token.existingSecret.name | string | `""` | Use an existing Secret for the tunnel token instead of `token.value`. |
-| cloudflared.token.value | string | `""` | Tunnel token. Required when `mode` is `token`. |
-| cloudflared.tunnelId | string | `""` | Tunnel ID (UUID). Required when `mode` is `local`. |
-| deploymentAnnotations | object | `{}` | Annotations to add to the Deployment. |
-| dnsConfig | object | `{}` |  |
-| dnsPolicy | string | `""` |  |
-| extraEnv | list | `[]` | Extra environment variables. |
+| nameOverride | string | `""` | Override the chart name. |
+| fullnameOverride | string | `""` | Override the fully qualified app name. |
+| commonLabels | object | `{}` | Labels added to every resource (templated). |
+| commonAnnotations | object | `{}` | Annotations added to every resource (templated). |
 | extraObjects | list | `[]` | Extra Kubernetes manifests to deploy alongside the chart (templated). |
-| fullnameOverride | string | `""` |  |
-| image.pullPolicy | string | `"IfNotPresent"` |  |
-| image.repository | string | `"docker.io/cloudflare/cloudflared"` |  |
-| image.tag | string | `""` |  |
-| imagePullSecrets | list | `[]` |  |
-| initContainers | list | `[]` | Extra initContainers added to the pod. |
-| livenessProbe | object | `{}` |  |
+
+### Deployment
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| replicaCount | int | `2` | Number of replicas. |
+| strategy | object | `{"rollingUpdate":{"maxSurge":1,"maxUnavailable":1},"type":"RollingUpdate"}` | Deployment update strategy. cloudflared is stateless, so replicas can be rolled one at a time. |
+| deploymentAnnotations | object | `{}` | Annotations added to the Deployment (templated). |
+
+### Image
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| image.repository | string | `"docker.io/cloudflare/cloudflared"` | Image repository. |
+| image.tag | string | `""` | Image tag. Defaults to the chart `appVersion`. |
+| image.pullPolicy | string | `"IfNotPresent"` | Image pull policy. |
+| imagePullSecrets | list | `[]` | Secrets for pulling images from a private registry, e.g. `[{name: regcred}]`. |
+
+### Service Account
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| serviceAccount.create | bool | `false` | Create a ServiceAccount. |
+| serviceAccount.automount | bool | `true` | Automatically mount the ServiceAccount's API credentials. |
+| serviceAccount.annotations | object | `{}` | Annotations added to the ServiceAccount (templated). |
+| serviceAccount.name | string | `""` | ServiceAccount name. Generated from the fullname template when empty and `create` is true. |
+
+### Pod
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| podAnnotations | object | `{}` | Annotations added to the pod (templated). |
+| podLabels | object | `{}` | Labels added to the pod (templated). |
+| podSecurityContext | object | `{}` | Pod security context. |
+| priorityClassName | string | `""` | Priority class for the pod. |
+| dnsPolicy | string | `""` | Pod DNS policy (templated). |
+| dnsConfig | object | `{}` | Pod DNS config (templated). |
+| initContainers | list | `[]` | Extra init containers (templated). |
+| extraVolumes | list | `[]` | Extra volumes added to the pod (templated). |
+
+### Container
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| securityContext | object | `{}` | Container security context. |
+| resources | object | `{}` | Container resource requests and limits. |
+| livenessProbe | object | `{}` | Container liveness probe. |
+| readinessProbe | object | `{}` | Container readiness probe. |
+| startupProbe | object | `{}` | Container startup probe. |
+| extraEnv | list | `[]` | Extra environment variables (templated). |
+| extraEnvFrom | list | `[]` | Extra environment variable sources (templated). |
+| extraVolumeMounts | list | `[]` | Extra volume mounts added to the container (templated). |
+
+### Scheduling
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| nodeSelector | object | `{}` | Node labels for pod assignment. |
+| tolerations | list | `[]` | Tolerations for pod assignment. |
+| affinity | object | `{}` | Affinity rules for pod assignment (templated). |
+| topologySpreadConstraints | list | `[]` | Topology spread constraints for the pod (templated). |
+
+### Metrics
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
 | metrics.port | int | `2000` | Port the metrics server listens on. |
-| metrics.service.annotations | object | `{}` |  |
-| metrics.service.enabled | bool | `false` | Create a Service for the metrics server. |
-| metrics.service.type | string | `"ClusterIP"` |  |
-| metrics.serviceMonitor.annotations | object | `{}` |  |
-| metrics.serviceMonitor.enabled | bool | `false` | Create a Prometheus Operator ServiceMonitor. Requires `metrics.service.enabled`. |
-| metrics.serviceMonitor.interval | string | `"30s"` |  |
-| metrics.serviceMonitor.labels | object | `{}` | Additional labels, e.g. to match your Prometheus `serviceMonitorSelector`. |
-| metrics.serviceMonitor.scrapeTimeout | string | `"10s"` |  |
-| nameOverride | string | `""` |  |
-| nodeSelector | object | `{}` |  |
-| podAnnotations | object | `{}` |  |
-| podLabels | object | `{}` |  |
-| podSecurityContext | object | `{}` |  |
-| readinessProbe | object | `{}` |  |
-| replicaCount | int | `2` |  |
-| resources | object | `{}` |  |
-| securityContext | object | `{}` |  |
-| serviceAccount.annotations | object | `{}` |  |
-| serviceAccount.automount | bool | `true` |  |
-| serviceAccount.create | bool | `false` |  |
-| serviceAccount.name | string | `""` |  |
-| strategy | object | `{"rollingUpdate":{"maxSurge":1,"maxUnavailable":1},"type":"RollingUpdate"}` | Deployment update strategy. cloudflared is stateless so replicas can be rolled one at a time. |
-| tolerations | list | `[]` |  |
-| topologySpreadConstraints | list | `[]` |  |
+| metrics.service.enabled | bool | `false` | Create a Service for the metrics port. Always created when `metrics.serviceMonitor.enabled` is true. |
+| metrics.service.type | string | `"ClusterIP"` | Metrics Service type. |
+| metrics.service.annotations | object | `{}` | Annotations added to the metrics Service (templated). |
+| metrics.serviceMonitor.enabled | bool | `false` | Create a Prometheus Operator ServiceMonitor. |
+| metrics.serviceMonitor.namespace | string | `""` | Namespace for the ServiceMonitor. Defaults to the release namespace. |
+| metrics.serviceMonitor.labels | object | `{}` | Extra labels, e.g. to match your Prometheus `serviceMonitorSelector`. |
+| metrics.serviceMonitor.annotations | object | `{}` | Annotations added to the ServiceMonitor (templated). |
+| metrics.serviceMonitor.interval | string | `"30s"` | Scrape interval. |
+| metrics.serviceMonitor.scrapeTimeout | string | `"10s"` | Scrape timeout. |
+| metrics.serviceMonitor.relabelings | list | `[]` | Relabelings applied before scraping. |
+| metrics.serviceMonitor.metricRelabelings | list | `[]` | Relabelings applied to scraped samples. |
+
+### Cloudflared
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| cloudflared.mode | string | `"token"` | Tunnel mode. `token` for a remotely-managed tunnel (configured in the Cloudflare dashboard) or `local` for a locally-managed tunnel (credentials file and ingress rules). |
+| cloudflared.token.value | string | `""` | Tunnel token. Required when `mode` is `token`. |
+| cloudflared.token.existingSecret.name | string | `""` | Use an existing Secret for the tunnel token instead of `token.value`. |
+| cloudflared.token.existingSecret.key | string | `"TUNNEL_TOKEN"` | Key in the existing Secret holding the tunnel token. |
+| cloudflared.tunnelId | string | `""` | Tunnel ID (UUID). Required when `mode` is `local`. |
+| cloudflared.credentials.value | string | `""` | Contents of the tunnel credentials JSON file, as a string or a YAML object. Required when `mode` is `local`. |
+| cloudflared.credentials.existingSecret.name | string | `""` | Use an existing Secret for the credentials instead of `credentials.value`. |
+| cloudflared.credentials.existingSecret.key | string | `"credentials.json"` | Key in the existing Secret holding the credentials JSON. |
+| cloudflared.config.existingConfigMap.name | string | `""` | Use an existing ConfigMap for config.yaml. When set, `ingress` and `originRequest` are ignored. |
+| cloudflared.config.existingConfigMap.key | string | `"config.yaml"` | Key in the existing ConfigMap holding config.yaml. |
+| cloudflared.config.ingress | list | `[]` | Ingress rules (templated). The last rule must be a catch-all. |
+| cloudflared.config.originRequest | object | `{}` | Default origin request settings applied to all ingress rules (templated). |
+| cloudflared.protocol | string | `"auto"` | Transport protocol: `auto`, `quic` or `http2`. |
+| cloudflared.postQuantum | bool | `false` | Enable post-quantum encryption. Not supported with `http2`. |
+| cloudflared.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn`, `error` or `fatal`. |
 
 ----------------------------------------------
-Autogenerated from chart metadata using [helm-docs v1.14.2](https://github.com/norwoodj/helm-docs/releases/v1.14.2)
+Autogenerated from chart metadata using [helm-docs v1.15.1](https://github.com/norwoodj/helm-docs/releases/v1.15.1)
