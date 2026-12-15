@@ -1,27 +1,35 @@
-{{- /* Ensure one of three values is set */ -}}
-{{- $whitelist := .Values.sillytavern.whitelistMode -}}
-{{- $basicAuth := .Values.sillytavern.basicAuthMode -}}
-{{- $defaultUser := .Values.sillytavern.enableUserAccounts -}}
-{{- $override := .Values.sillytavern.securityOverride }}
+{{- $st := .Values.sillytavern }}
 
-{{- if not (or $whitelist $basicAuth $defaultUser $override) -}}
-{{- fail "You must enable at least one of basicAuthMode, enableUserAccounts, whitelistMode, or securityOverride." -}}
+{{- /* Security validation: SillyTavern refuses to start without one of these */}}
+{{- if not (or $st.whitelistMode $st.basicAuthMode $st.enableUserAccounts $st.securityOverride) }}
+  {{- fail "You must enable at least one of sillytavern.basicAuthMode, sillytavern.enableUserAccounts, sillytavern.whitelistMode or sillytavern.securityOverride." }}
 {{- end }}
 
-{{- /* Basic Auth validation */ -}}
-{{- if $basicAuth }}
-  {{- if not .Values.sillytavern.basicAuthUser.existingSecret.name }}
-    {{- if or (empty .Values.sillytavern.basicAuthUser.username) (empty .Values.sillytavern.basicAuthUser.password) }}
-      {{- fail "basicAuthMode is enabled but username or password is missing. You must supply a username and password or use an existing secret." }}
-    {{- end }}
+{{- /* Basic auth validation */}}
+{{- if and $st.basicAuthMode (not $st.basicAuthUser.existingSecret.name) }}
+  {{- if or (empty $st.basicAuthUser.username) (empty $st.basicAuthUser.password) }}
+    {{- fail "sillytavern.basicAuthMode is enabled but the username or password is missing. You must supply sillytavern.basicAuthUser.username and sillytavern.basicAuthUser.password or sillytavern.basicAuthUser.existingSecret.name." }}
   {{- end }}
 {{- end }}
 
-{{- /* Default user validation */ -}}
-{{- if $defaultUser }}
-  {{- if not .Values.sillytavern.defaultUser.existingSecret.name }}
-    {{- if empty .Values.sillytavern.defaultUser.password }}
-      {{- fail "enableUserAccounts is true but defaultUser.password is not set. You must supply a password or use an existing secret." }}
-    {{- end }}
+{{- /* Default user validation */}}
+{{- if and $st.enableUserAccounts (not $st.defaultUser.existingSecret.name) }}
+  {{- if empty $st.defaultUser.password }}
+    {{- fail "sillytavern.enableUserAccounts is enabled but no password is set. You must supply sillytavern.defaultUser.password or sillytavern.defaultUser.existingSecret.name." }}
   {{- end }}
+{{- end }}
+
+{{- /* Replica validation: the data directory can't be shared between pods */}}
+{{- if gt (int .Values.replicaCount) 1 }}
+  {{- fail "replicaCount must be 1. SillyTavern stores its data on disk and does not support multiple replicas." }}
+{{- end }}
+
+{{- /* Networking validation */}}
+{{- if and .Values.httpRoute.enabled (empty .Values.httpRoute.parentRefs) }}
+  {{- fail "httpRoute.enabled requires at least one entry in httpRoute.parentRefs." }}
+{{- end }}
+
+{{- /* extraObjects validation */}}
+{{- if not (kindIs "slice" .Values.extraObjects) }}
+  {{- fail "extraObjects must be a list of Kubernetes manifests." }}
 {{- end }}

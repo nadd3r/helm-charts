@@ -1,0 +1,169 @@
+suite: deployment
+templates:
+  - templates/deployment.yaml
+  - templates/configmap.yaml
+  - templates/secret.yaml
+  - templates/pvc.yaml
+release:
+  name: test
+set:
+  sillytavern.whitelistMode: true
+tests:
+  - it: defaults the image tag to the chart appVersion
+    template: templates/deployment.yaml
+    chart:
+      appVersion: 1.2.3
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/sillytavern/sillytavern:1.2.3
+
+  - it: always mounts the data volume, backed by an emptyDir by default
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: data
+            mountPath: /home/node/app/data
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            emptyDir: {}
+
+  - it: creates and mounts a PVC when persistence is enabled
+    templates:
+      - templates/deployment.yaml
+      - templates/pvc.yaml
+    set:
+      persistence.enabled: true
+      persistence.storageClass: fast
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: test-sillytavern-data
+        template: templates/deployment.yaml
+      - equal:
+          path: spec.storageClassName
+          value: fast
+        template: templates/pvc.yaml
+
+  - it: uses an existing claim without creating a PVC
+    templates:
+      - templates/deployment.yaml
+      - templates/pvc.yaml
+    set:
+      persistence.enabled: true
+      persistence.existingClaim: my-claim
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: my-claim
+        template: templates/deployment.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/pvc.yaml
+
+  - it: sets the default user password with an init container
+    templates:
+      - templates/deployment.yaml
+      - templates/secret.yaml
+    set:
+      sillytavern.enableUserAccounts: true
+      sillytavern.defaultUser.password: secret
+      initContainers:
+        - name: extra
+          image: busybox
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: set-default-user-password
+        template: templates/deployment.yaml
+      - equal:
+          path: spec.template.spec.initContainers[1].name
+          value: extra
+        template: templates/deployment.yaml
+      - equal:
+          path: data.DEFAULT_USER_PASSWORD
+          value: c2VjcmV0
+        template: templates/secret.yaml
+
+  - it: reads basic auth credentials from an existing secret
+    templates:
+      - templates/deployment.yaml
+      - templates/secret.yaml
+    set:
+      sillytavern.basicAuthMode: true
+      sillytavern.basicAuthUser.existingSecret.name: auth
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SILLYTAVERN_BASICAUTHUSER_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: auth
+                key: password
+        template: templates/deployment.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/secret.yaml
+
+  - it: renders extra env, volumes and volume mounts
+    template: templates/deployment.yaml
+    set:
+      extraEnv:
+        - name: FOO
+          value: bar
+      extraEnvFrom:
+        - configMapRef:
+            name: env
+      extraVolumes:
+        - name: extra
+          emptyDir: {}
+      extraVolumeMounts:
+        - name: extra
+          mountPath: /extra
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: FOO
+            value: bar
+      - equal:
+          path: spec.template.spec.containers[0].envFrom[0].configMapRef.name
+          value: env
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: extra
+            mountPath: /extra
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: extra
+            emptyDir: {}
+
+  - it: renders the SillyTavern config from values
+    template: templates/configmap.yaml
+    set:
+      service.port: 9000
+      sillytavern.whitelist:
+        - 10.0.0.0/8
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^port: 9000$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^whitelistMode: true$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- 10.0.0.0/8"

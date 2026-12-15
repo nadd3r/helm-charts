@@ -1,0 +1,67 @@
+suite: common values
+templates:
+  - templates/deployment.yaml
+  - templates/configmap.yaml
+  - templates/service.yaml
+  - templates/extra-objects.yaml
+release:
+  name: test
+  namespace: test-ns
+set:
+  sillytavern.whitelistMode: true
+tests:
+  - it: renders standard labels and the release namespace
+    templates:
+      - templates/deployment.yaml
+      - templates/configmap.yaml
+      - templates/service.yaml
+    asserts:
+      - isSubset:
+          path: metadata.labels
+          content:
+            app.kubernetes.io/name: sillytavern
+            app.kubernetes.io/instance: test
+            app.kubernetes.io/managed-by: Helm
+      - equal:
+          path: metadata.namespace
+          value: test-ns
+
+  - it: applies fullnameOverride
+    template: templates/deployment.yaml
+    set:
+      fullnameOverride: custom
+    asserts:
+      - equal:
+          path: metadata.name
+          value: custom
+
+  - it: adds commonLabels and commonAnnotations to every resource
+    templates:
+      - templates/deployment.yaml
+      - templates/configmap.yaml
+      - templates/service.yaml
+    set:
+      commonLabels:
+        team: platform
+      commonAnnotations:
+        owner: "{{ .Release.Name }}"
+    asserts:
+      - equal:
+          path: metadata.labels.team
+          value: platform
+      - equal:
+          path: metadata.annotations.owner
+          value: test
+
+  - it: renders templated extraObjects
+    template: templates/extra-objects.yaml
+    set:
+      extraObjects:
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "{{ .Release.Name }}-extra"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-extra
