@@ -1,0 +1,82 @@
+suite: common values
+templates:
+  - templates/deployment.yaml
+  - templates/secret.yaml
+  - templates/serviceaccount.yaml
+  - templates/extra-objects.yaml
+release:
+  name: test
+  namespace: test-ns
+set:
+  cloudflared.token.value: test-token
+tests:
+  - it: renders standard labels
+    template: templates/deployment.yaml
+    asserts:
+      - isSubset:
+          path: metadata.labels
+          content:
+            app.kubernetes.io/name: cloudflare-tunnel
+            app.kubernetes.io/instance: test
+            app.kubernetes.io/managed-by: Helm
+      - equal:
+          path: metadata.namespace
+          value: test-ns
+
+  - it: applies nameOverride and fullnameOverride
+    template: templates/deployment.yaml
+    set:
+      fullnameOverride: custom
+    asserts:
+      - equal:
+          path: metadata.name
+          value: custom
+
+  - it: adds commonLabels and commonAnnotations to every resource
+    set:
+      serviceAccount.create: true
+      commonLabels:
+        team: platform
+      commonAnnotations:
+        owner: "{{ .Release.Name }}"
+    templates:
+      - templates/deployment.yaml
+      - templates/secret.yaml
+      - templates/serviceaccount.yaml
+    asserts:
+      - equal:
+          path: metadata.labels.team
+          value: platform
+      - equal:
+          path: metadata.annotations.owner
+          value: test
+
+  - it: resource annotations take precedence over commonAnnotations
+    template: templates/deployment.yaml
+    set:
+      commonAnnotations:
+        a: common
+        b: common
+      deploymentAnnotations:
+        b: specific
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            a: common
+            b: specific
+
+  - it: renders templated extraObjects
+    template: templates/extra-objects.yaml
+    set:
+      extraObjects:
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "{{ .Release.Name }}-extra"
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: test-extra

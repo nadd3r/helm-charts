@@ -2,7 +2,7 @@
 Expand the name of the chart.
 */}}
 {{- define "cloudflare-tunnel.name" -}}
-{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
+  {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
@@ -12,11 +12,11 @@ If release name contains chart name it will be used as a full name.
 */}}
 {{- define "cloudflare-tunnel.fullname" -}}
   {{- if .Values.fullnameOverride }}
-{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
+    {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
   {{- else }}
     {{- $name := default .Chart.Name .Values.nameOverride }}
     {{- if contains $name .Release.Name }}
-{{- .Release.Name | trunc 63 | trimSuffix "-" }}
+      {{- .Release.Name | trunc 63 | trimSuffix "-" }}
     {{- else }}
       {{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
     {{- end }}
@@ -31,7 +31,7 @@ Create chart name and version as used by the chart label.
 {{- end }}
 
 {{/*
-Common labels
+Common labels, including commonLabels.
 */}}
 {{- define "cloudflare-tunnel.labels" -}}
 helm.sh/chart: {{ include "cloudflare-tunnel.chart" . }}
@@ -40,6 +40,9 @@ helm.sh/chart: {{ include "cloudflare-tunnel.chart" . }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
   {{- end }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
+  {{- with .Values.commonLabels }}
+{{ tpl (toYaml .) $ }}
+  {{- end }}
 {{- end }}
 
 {{/*
@@ -51,14 +54,41 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
+Resource annotations: the resource's own annotations merged over commonAnnotations.
+Usage: include "cloudflare-tunnel.annotations" (dict "annotations" .Values.foo.annotations "context" $)
+*/}}
+{{- define "cloudflare-tunnel.annotations" -}}
+  {{- $annotations := merge (deepCopy (default (dict) .annotations)) (default (dict) .context.Values.commonAnnotations) }}
+  {{- with $annotations }}
+    {{- tpl (toYaml .) $.context }}
+  {{- end }}
+{{- end }}
+
+{{/*
 Create the name of the service account to use
 */}}
 {{- define "cloudflare-tunnel.serviceAccountName" -}}
   {{- if .Values.serviceAccount.create }}
-{{- default (include "cloudflare-tunnel.fullname" .) .Values.serviceAccount.name }}
+    {{- default (include "cloudflare-tunnel.fullname" .) .Values.serviceAccount.name }}
   {{- else }}
-{{- default "default" .Values.serviceAccount.name }}
+    {{- default "default" .Values.serviceAccount.name }}
   {{- end }}
+{{- end }}
+
+{{/*
+Container image reference. The tag defaults to the chart appVersion.
+*/}}
+{{- define "cloudflare-tunnel.image" -}}
+  {{- printf "%s:%s" .Values.image.repository (.Values.image.tag | default .Chart.AppVersion | toString) }}
+{{- end }}
+
+{{/*
+Return "true" if the metrics Service should be rendered.
+*/}}
+{{- define "cloudflare-tunnel.metricsServiceEnabled" -}}
+  {{- if or .Values.metrics.service.enabled .Values.metrics.serviceMonitor.enabled }}
+true
+  {{- end -}}
 {{- end }}
 
 {{/*

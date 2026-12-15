@@ -2,17 +2,19 @@ apiVersion: v2
 name: cloudflare-tunnel
 description: Provides a secure way to connect your resources to Cloudflare.
 type: application
+version: 0.2.0
+appVersion: "2026.12.0"
+home: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/
 icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/cloudflared.png
 sources:
   - https://github.com/cloudflare/cloudflared
   - https://hub.docker.com/r/cloudflare/cloudflared
-  - https://github.com/nadd3r/helm-charts
-version: 0.1.0
-appVersion: "2026.12.0"
+  - https://github.com/nadd3r/helm-charts/tree/main/charts/cloudflare-tunnel
+keywords:
+  - cloudflare
+  - tunnel
+  - cloudflared
 maintainers:
   - name: David Nader
     email: noreply@sud0.net
     url: https://github.com/nadd3r
-keywords:
-  - cloudflare
-  - tunnel

@@ -1,0 +1,6 @@
+cloudflared:
+  token:
+    value: test-token
+metrics:
+  serviceMonitor:
+    enabled: true

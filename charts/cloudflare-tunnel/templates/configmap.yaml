@@ -6,6 +6,10 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "cloudflare-tunnel.labels" . | nindent 4 }}
+  {{- with (include "cloudflare-tunnel.annotations" (dict "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
 data:
   config.yaml: |
     {{- with .Values.cloudflared.config.originRequest }}
@@ -13,5 +17,5 @@ data:
       {{- tpl (toYaml .) $ | nindent 6 }}
     {{- end }}
     ingress:
-      {{- tpl (toYaml .Values.cloudflared.config.ingress) . | nindent 6 }}
+      {{- tpl (toYaml .Values.cloudflared.config.ingress) $ | nindent 6 }}
 {{- end }}
