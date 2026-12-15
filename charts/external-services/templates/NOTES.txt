@@ -1,6 +1,6 @@
 The External-Services operator is installed in namespace {{ .Release.Namespace }}.
 
-Watching: {{ if .Values.watchNamespaces }}{{ join ", " .Values.watchNamespaces }}{{ else }}all namespaces{{ end }}
+Watching: {{ if .Values.operator.watchNamespaces }}{{ join ", " .Values.operator.watchNamespaces }}{{ else }}all namespaces{{ end }}
 
 Create an ExternalService, for example:
 

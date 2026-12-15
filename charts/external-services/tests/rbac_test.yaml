@@ -1,0 +1,41 @@
+suite: rbac
+templates:
+  - templates/rbac.yaml
+release:
+  name: test
+  namespace: test-ns
+tests:
+  - it: binds the ClusterRole cluster-wide by default
+    asserts:
+      - hasDocuments:
+          count: 4
+      - isKind:
+          of: ClusterRoleBinding
+        documentIndex: 1
+
+  - it: creates a RoleBinding per watched namespace
+    set:
+      operator.watchNamespaces:
+        - a
+        - b
+    asserts:
+      - hasDocuments:
+          count: 5
+      - isKind:
+          of: RoleBinding
+        documentIndex: 1
+      - equal:
+          path: metadata.namespace
+          value: a
+        documentIndex: 1
+      - equal:
+          path: metadata.namespace
+          value: b
+        documentIndex: 2
+
+  - it: renders nothing when disabled
+    set:
+      rbac.create: false
+    asserts:
+      - hasDocuments:
+          count: 0

@@ -1,0 +1,58 @@
+suite: metrics
+templates:
+  - templates/service-metrics.yaml
+  - templates/servicemonitor.yaml
+  - templates/prometheusrule.yaml
+release:
+  name: test
+  namespace: test-ns
+tests:
+  - it: renders no metrics resources by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: the ServiceMonitor also creates the Service
+    set:
+      metrics.serviceMonitor.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/service-metrics.yaml
+      - equal:
+          path: spec.endpoints[0].honorLabels
+          value: true
+        template: templates/servicemonitor.yaml
+
+  - it: renders every alert by default
+    template: templates/prometheusrule.yaml
+    set:
+      metrics.prometheusRule.enabled: true
+      metrics.prometheusRule.additionalAlertLabels:
+        team: platform
+    asserts:
+      - lengthEqual:
+          path: spec.groups[0].rules
+          count: 6
+      - equal:
+          path: spec.groups[0].rules[0].labels.team
+          value: platform
+      - equal:
+          path: spec.groups[0].rules[5].expr
+          value: (max by (job, namespace) (up{job="test-external-services-metrics", namespace="test-ns"}) == 0) or absent(up{job="test-external-services-metrics", namespace="test-ns"})
+
+  - it: disables individual alerts and appends extra rules
+    template: templates/prometheusrule.yaml
+    set:
+      metrics.prometheusRule.enabled: true
+      metrics.prometheusRule.alerts.operatorDown.enabled: false
+      metrics.prometheusRule.additionalRules:
+        - alert: Custom
+          expr: vector(1)
+    asserts:
+      - lengthEqual:
+          path: spec.groups[0].rules
+          count: 6
+      - equal:
+          path: spec.groups[0].rules[5].alert
+          value: Custom

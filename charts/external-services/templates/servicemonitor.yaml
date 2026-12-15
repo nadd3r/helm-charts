@@ -1,8 +1,5 @@
 {{- with .Values.metrics.serviceMonitor }}
-{{- if .enabled }}
-{{- if not $.Values.metrics.enabled }}
-{{- fail "metrics.serviceMonitor.enabled requires metrics.enabled" }}
-{{- end }}
+  {{- if .enabled }}
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -11,8 +8,12 @@ metadata:
   labels:
     {{- include "external-services.labels" $ | nindent 4 }}
     {{- with .labels }}
-    {{- toYaml . | nindent 4 }}
+      {{- toYaml . | nindent 4 }}
     {{- end }}
+  {{- with (include "external-services.annotations" (dict "annotations" .annotations "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
 spec:
   namespaceSelector:
     matchNames:
@@ -24,11 +25,15 @@ spec:
   endpoints:
     - port: metrics
       path: /metrics
-      interval: {{ .interval }}
-      scrapeTimeout: {{ .scrapeTimeout }}
       # Keep the metrics' own "namespace" label (the ExternalService's
       # namespace) instead of replacing it with the operator's.
       honorLabels: true
+      {{- with .interval }}
+      interval: {{ . }}
+      {{- end }}
+      {{- with .scrapeTimeout }}
+      scrapeTimeout: {{ . }}
+      {{- end }}
       {{- with .relabelings }}
       relabelings:
         {{- toYaml . | nindent 8 }}
@@ -37,5 +42,5 @@ spec:
       metricRelabelings:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-{{- end }}
+  {{- end }}
 {{- end }}

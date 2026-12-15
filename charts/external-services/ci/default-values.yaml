@@ -1,0 +1,3 @@
+# Leave the CRD to a cluster-wide installation so test installs don't own it.
+crds:
+  install: false
