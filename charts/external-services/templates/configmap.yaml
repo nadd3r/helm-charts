@@ -5,6 +5,10 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "external-services.labels" . | nindent 4 }}
+  {{- with (include "external-services.annotations" (dict "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
 data:
   config.yaml: |
     {{- include "external-services.config" . | nindent 4 }}

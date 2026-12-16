@@ -1,0 +1,55 @@
+suite: validation
+templates:
+  - templates/validate-features.yaml
+tests:
+  - it: requires a token in token mode
+    asserts:
+      - failedTemplate:
+          errorPattern: "no token is set"
+
+  - it: rejects an unknown mode
+    set:
+      cloudflared.mode: remote
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be either `token` or `local`"
+
+  - it: requires a tunnel ID in local mode
+    set:
+      cloudflared.mode: local
+    asserts:
+      - failedTemplate:
+          errorPattern: "cloudflared.tunnelId is not set"
+
+  - it: requires ingress rules in local mode
+    set:
+      cloudflared.mode: local
+      cloudflared.tunnelId: abc
+      cloudflared.credentials.value: "{}"
+    asserts:
+      - failedTemplate:
+          errorPattern: "no ingress rules are set"
+
+  - it: rejects post-quantum with http2
+    set:
+      cloudflared.token.value: x
+      cloudflared.protocol: http2
+      cloudflared.postQuantum: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "postQuantum is not supported"
+
+  - it: rejects a non-list extraObjects
+    set:
+      cloudflared.token.value: x
+      extraObjects:
+        foo: bar
+    asserts:
+      - failedTemplate:
+          errorPattern: "extraObjects must be a list"
+
+  - it: passes with valid values
+    set:
+      cloudflared.token.value: x
+    asserts:
+      - notFailedTemplate: {}

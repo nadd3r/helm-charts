@@ -1,518 +1,607 @@
 # Default values for sillytavern.
-# This is a YAML-formatted file.
-# Declare variables to be passed into your templates.
+# Every value is documented in the chart README, grouped by section.
 
-# This will set the replicaset count more information can be found here: https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/
+# -- Override the chart name.
+# @section -- Common
+nameOverride: ""
+# -- Override the fully qualified app name.
+# @section -- Common
+fullnameOverride: ""
+# -- Labels added to every resource (templated).
+# @section -- Common
+commonLabels: {}
+# -- Annotations added to every resource (templated).
+# @section -- Common
+commonAnnotations: {}
+# -- Extra Kubernetes manifests to deploy alongside the chart (templated).
+# @section -- Common
+extraObjects: []
+#  - apiVersion: v1
+#    kind: ConfigMap
+#    metadata:
+#      name: example
+#    data:
+#      key: value
+
+# -- Number of replicas. SillyTavern stores its data on disk, so only one replica is supported.
+# @section -- Deployment
 replicaCount: 1
-
-# -- Deployment update strategy. Defaults to `Recreate`
+# -- Deployment update strategy. `Recreate` avoids two pods mounting the same volume.
+# @section -- Deployment
 strategy:
   type: Recreate
-
-# This sets the container image more information can be found here: https://kubernetes.io/docs/concepts/containers/images/
-image:
-  repository: ghcr.io/sillytavern/sillytavern
-  # This sets the pull policy for images.
-  pullPolicy: IfNotPresent
-  # Overrides the image tag whose default is the chart appVersion.
-  tag: ""
-
-# This is for the secrets for pulling an image from a private repository more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
-imagePullSecrets: []
-# This is to override the chart name.
-nameOverride: ""
-fullnameOverride: ""
-
-# This section builds out the service account more information can be found here: https://kubernetes.io/docs/concepts/security/service-accounts/
-serviceAccount:
-  # Specifies whether a service account should be created.
-  create: false
-  # Automatically mount a ServiceAccount's API credentials?
-  automount: true
-  # Annotations to add to the service account.
-  annotations: {}
-  # The name of the service account to use.
-  # If not set and create is true, a name is generated using the fullname template.
-  name: ""
-
+# -- Annotations added to the Deployment (templated).
+# @section -- Deployment
 deploymentAnnotations: {}
 
-# This is for setting Kubernetes Annotations to a Pod.
-# For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/
-podAnnotations: {}
-# This is for setting Kubernetes Labels to a Pod.
-# For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
-podLabels: {}
+image:
+  # -- Image repository.
+  # @section -- Image
+  repository: ghcr.io/sillytavern/sillytavern
+  # -- Image tag. Defaults to the chart `appVersion`.
+  # @section -- Image
+  tag: ""
+  # -- Image pull policy.
+  # @section -- Image
+  pullPolicy: IfNotPresent
+# -- Secrets for pulling images from a private registry, e.g. `[{name: regcred}]`.
+# @section -- Image
+imagePullSecrets: []
 
-dnsPolicy: ""
-
-dnsConfig: {}
-
-podSecurityContext: {}
-  # fsGroup: 2000
-
-securityContext: {}
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
-
-# This is for setting up a service more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/
-service:
-  # This sets the service type more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types
-  type: ClusterIP
-  # This sets the ports more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#field-spec-ports
-  port: 8000
-
-# This block is for setting up the ingress for more information can be found here: https://kubernetes.io/docs/concepts/services-networking/ingress/
-ingress:
-  enabled: false
-  className: ""
+serviceAccount:
+  # -- Create a ServiceAccount.
+  # @section -- Service Account
+  create: false
+  # -- Automatically mount the ServiceAccount's API credentials.
+  # @section -- Service Account
+  automount: true
+  # -- Annotations added to the ServiceAccount (templated).
+  # @section -- Service Account
   annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
+  # -- ServiceAccount name. Generated from the fullname template when empty and `create` is true.
+  # @section -- Service Account
+  name: ""
+
+# -- Annotations added to the pod (templated).
+# @section -- Pod
+podAnnotations: {}
+# -- Labels added to the pod (templated).
+# @section -- Pod
+podLabels: {}
+# -- Pod security context.
+# @section -- Pod
+podSecurityContext: {}
+#  fsGroup: 1000
+# -- Priority class for the pod.
+# @section -- Pod
+priorityClassName: ""
+# -- Pod DNS policy (templated).
+# @section -- Pod
+dnsPolicy: ""
+# -- Pod DNS config (templated).
+# @section -- Pod
+dnsConfig: {}
+# -- Extra init containers (templated). They run after the chart's own init container.
+# @section -- Pod
+initContainers: []
+# -- Extra volumes added to the pod (templated).
+# @section -- Pod
+extraVolumes: []
+#  - name: foo
+#    secret:
+#      secretName: mysecret
+
+# -- Container security context.
+# @section -- Container
+securityContext: {}
+#  capabilities:
+#    drop:
+#      - ALL
+#  runAsNonRoot: true
+#  runAsUser: 1000
+# -- Container resource requests and limits.
+# @section -- Container
+resources: {}
+#  requests:
+#    cpu: 100m
+#    memory: 256Mi
+#  limits:
+#    memory: 1Gi
+# -- Container liveness probe.
+# @section -- Container
+livenessProbe: {}
+#  tcpSocket:
+#    port: http
+#  initialDelaySeconds: 15
+#  periodSeconds: 10
+#  failureThreshold: 3
+# -- Container readiness probe.
+# @section -- Container
+readinessProbe: {}
+#  tcpSocket:
+#    port: http
+#  initialDelaySeconds: 5
+#  periodSeconds: 5
+#  failureThreshold: 3
+# -- Container startup probe.
+# @section -- Container
+startupProbe: {}
+# -- Extra environment variables (templated).
+# @section -- Container
+extraEnv: []
+#  - name: SILLYTAVERN_ENABLEKEEPALIVE
+#    value: "true"
+# -- Extra environment variable sources (templated).
+# @section -- Container
+extraEnvFrom: []
+# -- Extra volume mounts added to the container (templated).
+# @section -- Container
+extraVolumeMounts: []
+#  - name: foo
+#    mountPath: /etc/foo
+#    readOnly: true
+
+# -- Node labels for pod assignment.
+# @section -- Scheduling
+nodeSelector: {}
+# -- Tolerations for pod assignment.
+# @section -- Scheduling
+tolerations: []
+# -- Affinity rules for pod assignment (templated).
+# @section -- Scheduling
+affinity: {}
+# -- Topology spread constraints for the pod (templated).
+# @section -- Scheduling
+topologySpreadConstraints: []
+
+service:
+  # -- Service type.
+  # @section -- Networking
+  type: ClusterIP
+  # -- Service port. SillyTavern also listens on this port inside the pod.
+  # @section -- Networking
+  port: 8000
+  # -- Annotations added to the Service (templated).
+  # @section -- Networking
+  annotations: {}
+
+ingress:
+  # -- Create an Ingress.
+  # @section -- Networking
+  enabled: false
+  # -- IngressClass name.
+  # @section -- Networking
+  className: ""
+  # -- Annotations added to the Ingress (templated).
+  # @section -- Networking
+  annotations: {}
+  #  cert-manager.io/cluster-issuer: letsencrypt
+  # -- Ingress hosts and paths.
+  # @section -- Networking
   hosts:
     - host: sillytavern.example.com
       paths:
         - path: /
           pathType: ImplementationSpecific
+  # -- Ingress TLS configuration.
+  # @section -- Networking
   tls: []
-    # - secretName: chart-example-tls
-    #   hosts:
-    #     - chart-example.local
+  #  - secretName: sillytavern-tls
+  #    hosts:
+  #      - sillytavern.example.com
 
-# -- Expose the service via gateway-api HTTPRoute
-# Requires Gateway API resources and suitable controller installed within the cluster
-# (see: https://gateway-api.sigs.k8s.io/guides/)
+# Requires the Gateway API CRDs and a Gateway controller (see https://gateway-api.sigs.k8s.io/guides/).
 httpRoute:
-  # HTTPRoute enabled.
+  # -- Create a Gateway API HTTPRoute.
+  # @section -- Networking
   enabled: false
-  # HTTPRoute annotations.
+  # -- Annotations added to the HTTPRoute (templated).
+  # @section -- Networking
   annotations: {}
-  # Which Gateways this Route is attached to.
+  # -- Gateways the HTTPRoute is attached to.
+  # @section -- Networking
   parentRefs:
     - name: gateway
       sectionName: http
       # namespace: default
-  # Hostnames matching HTTP header.
+  # -- Hostnames matched by the HTTPRoute.
+  # @section -- Networking
   hostnames:
     - sillytavern.example.com
-  # List of rules and filters applied.
+  # -- HTTPRoute rules. Each rule is routed to the chart's Service.
+  # @section -- Networking
   rules:
     - matches:
         - path:
             type: PathPrefix
             value: /
-  #   filters:
-  #   - type: RequestHeaderModifier
-  #     requestHeaderModifier:
-  #       set:
-  #       - name: My-Overwrite-Header
-  #         value: this-is-the-only-value
-  #       remove:
-  #       - User-Agent
-  # - matches:
-  #   - path:
-  #       type: PathPrefix
-  #       value: /echo
-  #     headers:
-  #     - name: version
-  #       value: v2
-
-resources: {}
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-  # limits:
-  #   cpu: 100m
-  #   memory: 128Mi
-  # requests:
-  #   cpu: 100m
-  #   memory: 128Mi
-
-# This is to setup the liveness and readiness probes more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
-livenessProbe: []
-  # exec:
-  #   command: ["sh", "-c", "node", "src/healthcheck.js"]
-  # initialDelaySeconds: 15
-  # periodSeconds: 5
-  # failureThreshold: 2
-readinessProbe: []
-  # exec:
-  #   command: ["sh", "-c", "node", "src/healthcheck.js"]
-  # initialDelaySeconds: 20
-  # periodSeconds: 5
-  # failureThreshold: 5
-
-# Additional volumes on the output Deployment definition.
-additionalVolumes: []
-  # - name: foo
-  #   secret:
-  #     secretName: mysecret
-  #     optional: false
-
-# Additional volumeMounts on the output Deployment definition.
-additionalVolumeMounts: []
-  # - name: foo
-  #   mountPath: "/etc/foo"
-  #   readOnly: true
-
-nodeSelector: {}
-
-tolerations: []
-
-affinity: {}
+  #    filters:
+  #      - type: RequestHeaderModifier
+  #        requestHeaderModifier:
+  #          remove:
+  #            - User-Agent
 
 persistence:
-  # -- Persist the Sillytavern data, configs, plugins, etc. If not set defaults to an emptydir which will be wiped if the container rolls.
+  # -- Persist the SillyTavern data directory (users, chats, characters, plugins). When disabled, an emptyDir is
+  # used and all data is lost when the pod is replaced.
+  # @section -- Persistence
   enabled: false
-  # -- Use an existing PVC instead of creating one; when set, no PVC is rendered.
+  # -- Use an existing PVC instead of creating one.
+  # @section -- Persistence
   existingClaim: ""
-  # -- StorageClass for the PVC; empty uses the cluster default.
+  # -- StorageClass for the PVC. Empty uses the cluster default.
+  # @section -- Persistence
   storageClass: ""
   # -- PVC access mode.
+  # @section -- Persistence
   accessMode: ReadWriteOnce
   # -- PVC size.
+  # @section -- Persistence
   size: 1Gi
+  # -- Annotations added to the PVC (templated).
+  # @section -- Persistence
+  annotations: {}
 
-# -- Extra initContainers (templated) added to the pod.
-initContainers: []
-
-# -- Extra environment variables.
-extraEnv: []
-  # - name: SILLYTAVERN_ENABLEKEEPALIVE
-  #   value: "true"
-
+# SillyTavern config.yaml. See https://docs.sillytavern.app/administration/config-yaml/
 sillytavern:
-  # Enable HTTP/HTTPS keep-alive globally.
-  # Disabling restores old Node 18 behavior, can help if ECONNRESET and other network errors occur.
+  # -- Enable HTTP/HTTPS keep-alive globally. Disabling restores the old Node 18 behavior, which can help if
+  # ECONNRESET and other network errors occur.
+  # @section -- SillyTavern
   enableKeepAlive: false
-  # Toggle whitelist mode
+  # -- Only allow connections from the IP addresses in `whitelist`.
+  # @section -- SillyTavern
   whitelistMode: false
-  # When enabled, whitelist will also verify IP in headers enabled in `forwardedHeaders` section.
+  # -- Also verify the IP addresses in the headers enabled in `forwardedHeaders` against the whitelist.
+  # @section -- SillyTavern
   enableForwardedWhitelist: true
-  # Whitelist of allowed IP addresses
+  # -- IP addresses allowed when `whitelistMode` is enabled.
+  # @section -- SillyTavern
   whitelist:
     - ::1
     - 127.0.0.1
-  # Toggle basic authentication for endpoints
+  # -- Require basic authentication.
+  # @section -- SillyTavern
   basicAuthMode: false
-  # Basic authentication credentials
   basicAuthUser:
+    # -- Basic auth username. Ignored when `existingSecret.name` is set.
+    # @section -- SillyTavern
+    username: admin
+    # -- Basic auth password. Ignored when `existingSecret.name` is set.
+    # @section -- SillyTavern
+    password: ""
     existingSecret:
-      name:
-      usernameKey:
-      passwordKey:
-    username: "admin"
-    password: 
-  # Enable multi-user mode
-  # IMPORTANT: This creates the default-user which must have a password!
+      # -- Use an existing Secret for the basic auth credentials.
+      # @section -- SillyTavern
+      name: ""
+      # -- Key in the existing Secret holding the username.
+      # @section -- SillyTavern
+      usernameKey: username
+      # -- Key in the existing Secret holding the password.
+      # @section -- SillyTavern
+      passwordKey: password
+  # -- Enable multi-user mode. This creates `default-user`, which must have a password.
+  # @section -- SillyTavern
   enableUserAccounts: false
-  # Define the password for the default-user
   defaultUser:
+    # -- Password for `default-user`. Ignored when `existingSecret.name` is set.
+    # @section -- SillyTavern
+    password: ""
     existingSecret:
-      name:
+      # -- Use an existing Secret for the `default-user` password.
+      # @section -- SillyTavern
+      name: ""
+      # -- Key in the existing Secret holding the password.
+      # @section -- SillyTavern
       key: password
-    password: 
-  # Enable discreet login mode: hides user list on the login screen
+  # -- Hide the user list on the login screen.
+  # @section -- SillyTavern
   enableDiscreetLogin: false
-  # If `basicAuthMode` and this are enabled then
-  # the username and passwords for basic auth are the same as those
-  # for the individual accounts
+  # -- Use the account usernames and passwords for basic auth when `basicAuthMode` is also enabled.
+  # @section -- SillyTavern
   perUserBasicAuth: false
 
-  # -- SSO LOGIN CONFIGURATION --
   sso:
-    # Enable's authlia based auto login. Only enable this if you
-    # have setup and installed Authelia as a middle-ware on your
-    # reverse proxy
-    # https://www.authelia.com/
-    # This will use auto login to an account with the same username
-    # as that used for authlia. (Ensure the username in authlia
-    # is an exact match in lowercase with that in sillytavern)
+    # -- Log in automatically with the [Authelia](https://www.authelia.com/) username. Only enable this when
+    # Authelia runs as middleware on your reverse proxy. Usernames must match exactly, in lowercase.
+    # @section -- SillyTavern
     autheliaAuth: false
-    # Enable's authentik based auto login. Only enable this if you
-    # have setup and installed Authentik as a middle-ware on your
-    # reverse proxy.
-    # https://goauthentik.io/
-    # This will use auto login to an account with the same username
-    # as that used for authentik. (Ensure the username in authentik
-    # is an exact match in lowercase with that in sillytavern).
+    # -- Log in automatically with the [Authentik](https://goauthentik.io/) username. Only enable this when
+    # Authentik runs as middleware on your reverse proxy. Usernames must match exactly, in lowercase.
+    # @section -- SillyTavern
     authentikAuth: false
-    # List of trusted proxy IPs for SSO authentication.
-    # Supports wildcards or CIDR notation for subnets.
-    # Example: ['127.0.0.1', '192.168.1.1']
-    # Set to ['*'] to trust all proxies (NOT RECOMMENDED unless you have other security measures in place)
+    # -- Trusted proxy IPs for SSO authentication. Supports wildcards and CIDR notation.
+    # `['*']` trusts every proxy and is NOT RECOMMENDED.
+    # @section -- SillyTavern
     trustedProxies:
       - ::1
       - 127.0.0.1
-  
-  # Host whitelist configuration. Recommended if you're using a listen mode
+
   hostWhitelist:
-    # Enable or disable host whitelisting
+    # -- Only allow requests for the hosts in `hosts`. Recommended when SillyTavern is exposed.
+    # @section -- SillyTavern
     enabled: false
-    # Scan incoming requests for potential host header spoofing
+    # -- Scan incoming requests for potential host header spoofing.
+    # @section -- SillyTavern
     scan: true
-    # List of allowed hosts. Do not include localhost or IPs, these are safe.
-    # Use a dot to create subdomain patterns.
-    # Examples:
-    # - example.com
-    # - .trycloudflare.com
+    # -- Allowed hosts. Localhost and IP addresses are always allowed. Start a host with a dot to allow
+    # subdomains, e.g. `.trycloudflare.com`.
+    # @section -- SillyTavern
     hosts:
-    - sillytavern.example.com
+      - sillytavern.example.com
 
-  # Perform whitelist checks against server-side HTTP requests that resolve to private IP addresses.
-  # This is an additional layer of security to prevent Server-Side Request Forgery (SSRF) attacks.
-  # Recommended when listen mode is enabled, or if your server is accessible by untrusted users.
+  # Whitelist checks for server-side HTTP requests that resolve to private IP addresses, to prevent
+  # Server-Side Request Forgery (SSRF).
   privateAddressWhitelist:
-    # Enable private address whitelist to block requests to private IP ranges.
+    # -- Block server-side requests to private IP ranges that are not in `allowedRanges`.
+    # @section -- SillyTavern
     enabled: true
-    # If true, requests to hosts that cannot be resolved will be allowed instead of blocked.
+    # -- Allow requests to hosts that cannot be resolved instead of blocking them.
+    # @section -- SillyTavern
     allowUnresolvedHosts: false
-    # Log blocked and allowed requests to the console.
     log:
-      # Log blocked requests to the console with a warning message
+      # -- Log blocked requests with a warning.
+      # @section -- SillyTavern
       blockedRequests: true
-      # Log allowed requests to the console with an info message
+      # -- Log allowed requests.
+      # @section -- SillyTavern
       allowedRequests: false
-    # List of allowed private IP ranges (in CIDR notation or wildcard format).
-    # Allows loopback IP ranges by default, but you can customize this list to fit your needs.
+    # -- Private IP ranges that are allowed (CIDR or wildcard format).
+    # @section -- SillyTavern
     allowedRanges:
-      - '127.0.0.0/8'
-      - '::1/128' 
+      - "127.0.0.0/8"
+      - "::1/128"
 
-  # User session timeout *in seconds* (defaults to 24 hours).
-  ## Set to a positive number to expire session after a certain time of inactivity
-  ## Set to 0 to expire session when the browser is closed
-  ## Set to a negative number to disable session expiration
+  # -- User session timeout in seconds. A positive number expires the session after that much inactivity,
+  # `0` expires it when the browser is closed and a negative number disables expiration.
+  # @section -- SillyTavern
   sessionTimeout: -1
-  # Disable CSRF protection - NOT RECOMMENDED
+  # -- Disable CSRF protection. NOT RECOMMENDED.
+  # @section -- SillyTavern
   disableCsrfProtection: false
-  # Disable startup security checks - NOT RECOMMENDED
+  # -- Disable the startup security checks. NOT RECOMMENDED.
+  # @section -- SillyTavern
   securityOverride: false
 
-  # -- LOGGING CONFIGURATION --
   logging:
-    # Enable access logging to access.log file and console output
-    # Records new connections with timestamp, IP address and user agent
+    # -- Log new connections (timestamp, IP address and user agent) to access.log and the console.
+    # @section -- SillyTavern
     enableAccessLog: true
-    # Minimum log level to display in the terminal (DEBUG = 0, INFO = 1, WARN = 2, ERROR = 3)
+    # -- Minimum console log level: `0` (DEBUG), `1` (INFO), `2` (WARN) or `3` (ERROR).
+    # @section -- SillyTavern
     minLogLevel: 0
-  
-  # -- RATE LIMITING CONFIGURATION --
+
   rateLimiting:
-    # Use any of the enabled headers in the `forwardedHeaders` section to identify the client IP for rate limiting.
-    # If disabled, only the socket IP will be used, which may not work correctly if you are behind a reverse proxy.
+    # -- Identify the client IP from the headers enabled in `forwardedHeaders` for rate limiting. When disabled,
+    # only the socket IP is used, which may not work behind a reverse proxy.
+    # @section -- SillyTavern
     preferRealIpHeader: false
-    # Set the maximum number of allowed failed basic authentication attempts before rate limiting is applied. Set to 0 to disable rate limiting for basic auth.
+    # -- Failed basic auth attempts before rate limiting applies. `0` disables it.
+    # @section -- SillyTavern
     basicAuthMaxAttempts: 5
-    # Set the maximum number of allowed failed account login attempts before rate limiting is applied. Set to 0 to disable rate limiting for account logins.
+    # -- Failed account login attempts before rate limiting applies. `0` disables it.
+    # @section -- SillyTavern
     accountsLoginMaxAttempts: 5
-    # Set the maximum number of allowed failed account recovery attempts before rate limiting is applied. Set to 0 to disable rate limiting for account recovery.
+    # -- Failed account recovery attempts before rate limiting applies. `0` disables it.
+    # @section -- SillyTavern
     accountsRecoverMaxAttempts: 5
-    # Set the maximum number of allowed failed account reset attempts before rate limiting is applied. Set to 0 to disable rate limiting for account resets.
+    # -- Failed account reset attempts before rate limiting applies. `0` disables it.
+    # @section -- SillyTavern
     accountsResetMaxAttempts: 5
-  # Set to true to enable support for real IPs in certain request headers for features like IP whitelisting, rate limiting and access logging.
-  # Only change if you are sure that you use a correctly configured reverse proxy, otherwise this may lead to IP spoofing.
+
+  # Headers containing the real client IP, used for IP whitelisting, rate limiting and access logging.
+  # Only enable headers that your reverse proxy sets, otherwise clients can spoof their IP address.
   forwardedHeaders:
-    # X-Real-IP header (common with Nginx and Caddy)
+    # -- Trust the `X-Real-IP` header (common with Nginx and Caddy).
+    # @section -- SillyTavern
     xRealIp: true
-    # X-Forwarded-For header (common with many proxies, but may contain multiple IPs - only the first one will be used)
+    # -- Trust the `X-Forwarded-For` header. Only the first IP address is used.
+    # @section -- SillyTavern
     xForwardedFor: true
-    # CF-Connecting-IP header (used by Cloudflare Tunnels)
+    # -- Trust the `CF-Connecting-IP` header (used by Cloudflare Tunnels).
+    # @section -- SillyTavern
     cfConnectingIp: false
-  
-  ## BACKUP CONFIGURATION
+
   backups:
-    # Allow users to create a full backup archive of their data
+    # -- Allow users to create a full backup archive of their data.
+    # @section -- SillyTavern
     allowFullDataBackup: true
-    # Common settings for all backup types
     common:
-      # Number of backups to keep for each chat and settings file
+      # -- Number of backups to keep for each chat and settings file.
+      # @section -- SillyTavern
       numberOfBackups: 50
     chat:
-      # Enable automatic chat backups
+      # -- Enable automatic chat backups.
+      # @section -- SillyTavern
       enabled: true
-      # Verify integrity of chat files before saving
+      # -- Verify the integrity of chat files before saving.
+      # @section -- SillyTavern
       checkIntegrity: true
-      # Maximum number of chat backups to keep per user (starting from the most recent). Set to -1 to keep all backups.
+      # -- Maximum chat backups to keep per user, starting from the most recent. `-1` keeps all backups.
+      # @section -- SillyTavern
       maxTotalBackups: -1
-      # Interval in milliseconds to throttle chat backups per user
+      # -- Interval in milliseconds to throttle chat backups per user.
+      # @section -- SillyTavern
       throttleInterval: 10000
-  
-  # THUMBNAILING CONFIGURATION
+
   thumbnails:
-    # Enable thumbnail generation
+    # -- Enable thumbnail generation.
+    # @section -- SillyTavern
     enabled: true
-    # Image format of avatar thumbnails:
-    # * "jpg": best compression with adjustable quality, no transparency
-    # * "png": preserves transparency but increases filesize by about 100%
-    # Changing this only affects new thumbnails. To recreate the old ones, clear out /thumbnails folder in your user data.
+    # -- Avatar thumbnail format: `jpg` (best compression, no transparency) or `png` (transparency, about twice
+    # the size). Only affects new thumbnails.
+    # @section -- SillyTavern
     format: "jpg"
-    # JPG thumbnail quality (0-100)
+    # -- JPG thumbnail quality (0-100).
+    # @section -- SillyTavern
     quality: 95
-    # Maximum thumbnail dimensions per type [width, height]
+    # -- Maximum thumbnail dimensions per type, as `[width, height]`.
+    # @section -- SillyTavern
     dimensions: "'bg': [160, 90], 'avatar': [96, 144], 'persona': [96, 144]"
-  
-  # PERFORMANCE-RELATED CONFIGURATION
+
   performance:
-    # Enables lazy loading of character cards. Improves performances with large card libraries.
-    # May have compatibility issues with some extensions.
+    # -- Lazy load character cards. Improves performance with large card libraries but may be incompatible with
+    # some extensions.
+    # @section -- SillyTavern
     lazyLoadCharacters: false
-    # The maximum amount of memory that parsed character cards can use. Set to 0 to disable memory caching.
-    memoryCacheCapacity: '100mb'
-    # Enables disk caching for character cards. Improves performances with large card libraries.
+    # -- Maximum memory used by parsed character cards. `0` disables memory caching.
+    # @section -- SillyTavern
+    memoryCacheCapacity: "100mb"
+    # -- Cache character cards on disk. Improves performance with large card libraries.
+    # @section -- SillyTavern
     useDiskCache: true
-    # Configures gzip compression for client requests with large payloads (e.g. settings or chat saves).
+    # Gzip compression for client requests with large payloads (e.g. settings or chat saves).
     requestCompression:
-      # Enable request compression.
+      # -- Enable request compression.
+      # @section -- SillyTavern
       enabled: false
-      # Minimum payload size to trigger compression. Set to 0 to compress all requests regardless of size.
-      minPayloadSize: '256kb'
-      # Hard upper payload size limit for compression. Set to 0 to allow compression of any size.
-      maxPayloadSize: '8mb'
-      # Timeout for request compression in milliseconds.
+      # -- Minimum payload size to compress. `0` compresses every request.
+      # @section -- SillyTavern
+      minPayloadSize: "256kb"
+      # -- Maximum payload size to compress. `0` removes the limit.
+      # @section -- SillyTavern
+      maxPayloadSize: "8mb"
+      # -- Request compression timeout in milliseconds.
+      # @section -- SillyTavern
       timeout: 4000
 
-  # CACHE BUSTER CONFIGURATION
-  # IMPORTANT: Requires localhost or a domain with HTTPS, otherwise will not work!
+  # Requires localhost or a domain with HTTPS.
   cacheBuster:
-    # Clear browser cache on first load or after uploading image files
+    # -- Clear the browser cache on first load or after uploading image files.
+    # @section -- SillyTavern
     enabled: false
-    # Only clear cache for the specified user agent regex pattern
-    # Example: 'firefox|safari' (case-insensitive)
-    userAgentPattern: ''
-  
-  # Allow secret keys exposure via API
+    # -- Only clear the cache for user agents matching this regex, e.g. `firefox|safari` (case-insensitive).
+    # @section -- SillyTavern
+    userAgentPattern: ""
+
+  # -- Allow secret keys to be exposed through the API.
+  # @section -- SillyTavern
   allowKeysExposure: false
-  # Skip new default content checks
+  # -- Skip the checks for new default content.
+  # @section -- SillyTavern
   skipContentCheck: false
-  # Allowed hosts for card downloads
+  # -- Hosts allowed for card downloads.
+  # @section -- SillyTavern
   whitelistImportDomains:
     - localhost
     - cdn.discordapp.moe
     - files.catbox.moe
     - raw.githubusercontent.com
-  # API request overrides (for KoboldAI and Text Completion APIs)
-  ## Note: host includes the port number if it's not the default (80 or 443)
-  ## Format is an array of objects:
-  ## - hosts:
-  ##   - example.com
-  ##   headers:
-  ##     Content-Type: application/json
-  ##   - 127.0.0.1:5001
-  ##   headers:
-  ##     User-Agent: "Googlebot/2.1 (+http://www.google.com/bot.html)"
+  # -- Header overrides for API requests (KoboldAI and Text Completion APIs). The host includes the port when it
+  # is not 80 or 443.
+  # @section -- SillyTavern
   requestOverrides: []
+  #  - hosts:
+  #      - example.com
+  #    headers:
+  #      Content-Type: application/json
 
-  # EXTENSIONS CONFIGURATION
   extensions:
-    # Enable UI extensions
+    # -- Enable UI extensions.
+    # @section -- SillyTavern
     enabled: true
-    # Automatically update extensions when a release version changes
+    # -- Update extensions automatically when a release version changes.
+    # @section -- SillyTavern
     autoUpdate: true
     models:
-      # Enables automatic model download from HuggingFace
+      # -- Download extension models from HuggingFace automatically.
+      # @section -- SillyTavern
       autoDownload: true
-      # Additional models for extensions. Expects model IDs from HuggingFace model hub in ONNX format
+      # -- Classification model (HuggingFace model ID, ONNX format).
+      # @section -- SillyTavern
       classification: Cohee/distilbert-base-uncased-go-emotions-onnx
+      # -- Captioning model (HuggingFace model ID, ONNX format).
+      # @section -- SillyTavern
       captioning: Xenova/vit-gpt2-image-captioning
+      # -- Embedding model (HuggingFace model ID, ONNX format).
+      # @section -- SillyTavern
       embedding: Cohee/jina-embeddings-v2-base-en
+      # -- Speech-to-text model (HuggingFace model ID, ONNX format).
+      # @section -- SillyTavern
       speechToText: Xenova/whisper-small
+      # -- Text-to-speech model (HuggingFace model ID, ONNX format).
+      # @section -- SillyTavern
       textToSpeech: Xenova/speecht5_tts
 
-  # Git backend for plugin/extension repository operations.
-  # - Use "auto" to prefer system git, falling back to the integrated backend
-  # - Use "system" to force system backend
-  # - Use "builtin" to force integrated backend
   git:
+    # -- Git backend for plugin and extension repositories: `auto` (system git, falling back to the integrated
+    # backend), `system` or `builtin`.
+    # @section -- SillyTavern
     backend: auto
 
-  # Additional model tokenizers can be downloaded on demand.
-  # Disabling will fallback to another locally available tokenizer.
+  # -- Download additional model tokenizers on demand. When disabled, another local tokenizer is used.
+  # @section -- SillyTavern
   enableDownloadableTokenizers: true
-  # A placeholder message to use in strict prompt post-processing mode when the prompt doesn't start with a user message
+  # -- Placeholder message used in strict prompt post-processing mode when the prompt doesn't start with a
+  # user message.
+  # @section -- SillyTavern
   promptPlaceholder: "[Start a new chat]"
 
-  # -- OPENAI CONFIGURATION --
   openai:
-    # Will send a random user ID to OpenAI completion API
+    # -- Send a random user ID to the OpenAI completion API.
+    # @section -- SillyTavern
     randomizeUserId: false
-    # If not empty, will add this as a system message to the start of every caption completion prompt
-    # Example: "Perform the instructions to the best of your ability.\n" (for LLaVA)
-    # Not used in image inlining mode
+    # -- System message added to the start of every caption completion prompt, e.g.
+    # `Perform the instructions to the best of your ability.\n` (for LLaVA). Not used in image inlining mode.
+    # @section -- SillyTavern
     captionSystemPrompt: ""
 
-  # -- DEEPL TRANSLATION CONFIGURATION --
   deepl:
-    # Available options: default, more, less, prefer_more, prefer_less
+    # -- DeepL formality: `default`, `more`, `less`, `prefer_more` or `prefer_less`.
+    # @section -- SillyTavern
     formality: default
 
-  # -- MISTRAL API CONFIGURATION --
   mistral:
-    # Enables prefilling of the reply with the last assistant message in the prompt
-    # CAUTION: The prefix is echoed into the completion. You may want to use regex to trim it out.
+    # -- Prefill the reply with the last assistant message in the prompt. The prefix is echoed into the
+    # completion.
+    # @section -- SillyTavern
     enablePrefix: false
 
-  # -- OLLAMA API CONFIGURATION --
   ollama:
-    # Controls how long the model will stay loaded into memory following the request
-    # * -1: Keep the model loaded indefinitely
-    # * 0: Unload the model immediately after the request
-    # * N (any positive number): Keep the model loaded for N seconds after the request.
+    # -- How long the model stays loaded after a request: `-1` (indefinitely), `0` (unload immediately) or a
+    # number of seconds.
+    # @section -- SillyTavern
     keepAlive: -1
-    # Controls the "num_batch" (batch size) parameter of the generation request
-    # * -1: Use the default value of the model
-    # * N (positive number): Use the specified value. Must be a power of 2, e.g. 128, 256, 512, etc.
+    # -- Batch size (`num_batch`) of generation requests: `-1` uses the model default, otherwise a power of 2.
+    # @section -- SillyTavern
     batchSize: -1
 
-  # -- ANTHROPIC CLAUDE API CONFIGURATION --
   claude:
-    # Enables caching of the system prompt (if supported).
-    # https://platform.claude.com/docs/en/build-with-claude/prompt-caching
-    # -- IMPORTANT! --
-    # Use only when the prompt before the chat history is static and doesn't change between requests
-    # (e.g {{random}} macro or lorebooks not as in-chat injections).
-    # Otherwise, you'll just waste money on cache misses.
+    # -- Cache the system prompt (if supported). Only useful when the prompt before the chat history is static,
+    # otherwise cache misses cost more. See https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+    # @section -- SillyTavern
     enableSystemPromptCache: false
-    # Enables caching of the message history at depth (if supported).
-    # https://platform.claude.com/docs/en/build-with-claude/prompt-caching
-    # -- IMPORTANT! --
-    # Use with caution. Behavior may be unpredictable and no guarantees can or will be made.
-    # Set to an integer to specify the desired depth. 0 (which does NOT include the prefill)
-    # should be ideal for most use cases.
-    # Any value other than a non-negative integer will be ignored and caching at depth will not be enabled.
+    # -- Cache the message history at this depth (if supported). `0` should suit most use cases; a negative
+    # number disables it. Use with caution.
+    # @section -- SillyTavern
     cachingAtDepth: -1
-    # Use 1h TTL instead of the default 5m.
-    ## 5m: base price x 1.25
-    ## 1h: base price x 2
+    # -- Use a 1h cache TTL (base price x 2) instead of the default 5m (base price x 1.25).
+    # @section -- SillyTavern
     extendedTTL: false
-    # Enables adaptive thinking for supported models (Opus 4.6+).
-    # Disable to enforce legacy thinking mode (with thinking budget).
-    # https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking
+    # -- Enable adaptive thinking for supported models. Disable to enforce legacy thinking with a thinking
+    # budget. See https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking
+    # @section -- SillyTavern
     enableAdaptiveThinking: false
 
-  # -- GOOGLE GEMINI API CONFIGURATION --
   gemini:
-    # API endpoint version ("v1beta" or "v1alpha")
-    apiVersion: 'v1beta'
-    # Adds thought signatures to requests (if available). Only for Gemini 3 and above.
+    # -- API endpoint version: `v1beta` or `v1alpha`.
+    # @section -- SillyTavern
+    apiVersion: "v1beta"
+    # -- Add thought signatures to requests (if available). Gemini 3 and above only.
+    # @section -- SillyTavern
     thoughtSignatures: true
-    # Enables caching of the system prompt (if supported). Only for OpenRouter.
-    # -- IMPORTANT! --
-    # Use only when the prompt before the chat history is static and doesn't change between requests
-    # (e.g {{random}} macro or lorebooks not as in-chat injections).
-    # Otherwise, you'll just waste money on cache misses.
+    # -- Cache the system prompt (if supported). OpenRouter only. Only useful when the prompt before the chat
+    # history is static.
+    # @section -- SillyTavern
     enableSystemPromptCache: false
-    # https://ai.google.dev/gemini-api/docs/imagen#imagen-configuration
     image:
-      # Leave empty to use the API-default value.
-      personGeneration: 'allow_adult'
+      # -- Imagen person generation setting. Empty uses the API default.
+      # See https://ai.google.dev/gemini-api/docs/imagen#imagen-configuration
+      # @section -- SillyTavern
+      personGeneration: "allow_adult"
 
-  # -- SERVER PLUGIN CONFIGURATION --
+  # -- Enable server plugins.
+  # @section -- SillyTavern
   enableServerPlugins: false
-  # Attempt to automatically update server plugins on startup
+  # -- Update server plugins automatically on startup.
+  # @section -- SillyTavern
   enableServerPluginsAutoUpdate: true

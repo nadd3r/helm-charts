@@ -1,78 +1,100 @@
-# Sillytavern
+{{- define "repo.installArgs" }} \
+  --set sillytavern.basicAuthMode=true \
+  --set sillytavern.basicAuthUser.password=<password>
+{{- end -}}
 
-<img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/sillytavern.png" align="right" width="92" alt="ssillytavern logo">
+# SillyTavern
 
-{{ template "chart.versionBadge" . }}
-{{ template "chart.typeBadge" . }}
-{{ template "chart.appVersionBadge" . }}
+<img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/sillytavern.png" align="right" width="92" alt="SillyTavern logo">
 
-LLM Frontend for Power Users
+{{ template "repo.intro" . }}
 
-**Homepage:** <https://sillytavern.app>
+{{ template "repo.upstreamNotice" . }}
 
-**This chart is not maintained by the upstream project and any issues with the chart should be raised
-[here](https://github.com/nadd3r/helm-charts/issues/new?assignees=nadd3r&labels=bug&template=bug_report.yaml&name=sillytavern&version=0.1.18)**
+{{ template "repo.prerequisites" . }}
+- A PersistentVolume provisioner, if `persistence.enabled` is true
+- The Gateway API CRDs and a Gateway controller, if `httpRoute.enabled` is true
 
-## Maintainers
+{{ template "repo.install" . }}
 
-{{ template "chart.maintainersTable" . }}
+{{ template "repo.upgrade" . }}
 
-{{ template "chart.sourcesHeader" . }}
+### To 0.3.0
 
-{{ template "chart.sourcesList" . }}
+- `additionalVolumes` and `additionalVolumeMounts` were renamed to `extraVolumes` and `extraVolumeMounts`.
+- The pod volumes were renamed to `config` and `data`. The data directory is now always mounted: from the PVC when
+  `persistence.enabled` is true, otherwise from an `emptyDir`.
+- `persistence.existingClaim` is now used by the Deployment. Previously the chart always mounted its own claim name.
+- `initContainers` are now added to the pod, after the chart's own init container.
+- `livenessProbe` and `readinessProbe` default to `{}` instead of `[]`.
+- `replicaCount` must be 1.
+- New values: `commonLabels`, `commonAnnotations`, `priorityClassName`, `startupProbe`, `extraEnvFrom`,
+  `topologySpreadConstraints`, `service.annotations` and `persistence.annotations`.
 
-## Installing the Chart
+{{ template "repo.uninstall" . }}
 
-To install the chart with the release name `sillytavern`
+When `persistence.enabled` is true and `persistence.existingClaim` is not set, uninstalling the chart also deletes
+the PersistentVolumeClaim and all SillyTavern data.
 
-### OCI
+{{ template "repo.configuration" . }}
 
-```console
-helm install sillytavern oci://ghcr.io/nadd3r/helm-charts/sillytavern
+### Authentication
+
+SillyTavern refuses to start without some form of authentication or whitelisting. At least one of the following
+must be enabled, otherwise the chart fails to render:
+
+- `sillytavern.basicAuthMode`: a single username and password, from `sillytavern.basicAuthUser`
+- `sillytavern.enableUserAccounts`: multi-user mode. The chart sets the password of `default-user` from
+  `sillytavern.defaultUser` with an init container on every start
+- `sillytavern.whitelistMode`: only allow the IP addresses in `sillytavern.whitelist`
+- `sillytavern.securityOverride`: disable the security checks (not recommended)
+
+Credentials can be read from an existing Secret instead of values:
+
+```yaml
+sillytavern:
+  basicAuthMode: true
+  basicAuthUser:
+    existingSecret:
+      name: sillytavern-basic-auth
+      usernameKey: username
+      passwordKey: password
 ```
 
-### Uninstalling the Chart
+### Exposing SillyTavern
 
-To uninstall the `sillytavern` deployment
+The Service listens on `service.port`. Expose it with an Ingress (`ingress.enabled`) or a Gateway API HTTPRoute
+(`httpRoute.enabled`):
 
-```console
-helm uninstall sillytavern
+```yaml
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: gateway
+      namespace: network
+      sectionName: https
+  hostnames:
+    - sillytavern.example.com
+
+sillytavern:
+  hostWhitelist:
+    enabled: true
+    hosts:
+      - sillytavern.example.com
 ```
 
-The command removes all the Kubernetes components associated with the chart **including persistent volumes** and deletes the release.
+When SillyTavern runs behind a reverse proxy, enable only the `sillytavern.forwardedHeaders` your proxy sets.
 
+### Storing Data
 
-## Configuration
-
-Read through the [values.yaml](./values.yaml) file. It has several commented out suggested values.
-
-Specify each parameter using the `--set key=value[,key=value]` argument to `helm install`.
-
-```console
-helm install sillytavern \
-  --set ingress.enabled=true \
-    oci://ghcr.io/nadd3r/helm-charts/sillytavern
-```
-
-Alternatively, a YAML file that specifies the values for the above parameters can be provided while installing the chart.
-
-```console
-helm install sillytavern oci://ghcr.io/nadd3r/helm-charts/sillytavern -f values.yaml
-```
+By default the data directory (users, chats, characters, extensions) is an `emptyDir` and is lost when the pod is
+replaced. Set `persistence.enabled` to store it on a PersistentVolumeClaim, or `persistence.existingClaim` to use
+one you manage yourself.
 
 ## Limitations
 
-Sillytavern requires some form of authentication or whitelisting. Without these the pod will repeatedly crash unless `securityOverride` is set to `true`.
-This means at least one of the following must be enabled:
-- `basicAuthMode`
-- `whiteListMode`
-- `enableUserAccounts`
+- Only one replica is supported, because SillyTavern stores its data on disk.
+- If `sillytavern.enableUserAccounts` is enabled, every admin user must have a password. Otherwise SillyTavern
+  crashes on startup unless `sillytavern.securityOverride` is `true`.
 
-> [!Warning]
-> If using `enableUserAccounts` then all admin users must have a password associated with them. If no password is associate with an admin user then `securityOverride` must be set to `true` to prevent crashing.
-
-{{ template "chart.valuesHeader" . }}
-
-{{ template "chart.valuesTable" . }}
-
-{{ template "helm-docs.versionFooter" . }}
+{{ template "repo.reference" . }}

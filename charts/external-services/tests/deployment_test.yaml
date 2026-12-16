@@ -1,0 +1,92 @@
+suite: deployment
+templates:
+  - templates/deployment.yaml
+  - templates/configmap.yaml
+release:
+  name: test
+tests:
+  - it: defaults the image tag to the chart appVersion
+    template: templates/deployment.yaml
+    chart:
+      appVersion: v1.2.3
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/nadd3r/external-services-operator:v1.2.3
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPERATOR_IMAGE
+            value: ghcr.io/nadd3r/external-services-operator:v1.2.3
+
+  - it: passes operator settings as arguments
+    template: templates/deployment.yaml
+    set:
+      operator.watchNamespaces:
+        - a
+        - b
+      operator.logLevel: debug
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --watch-namespaces=a,b
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --zap-log-level=debug
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --leader-elect=true
+
+  - it: disables the metrics endpoint
+    template: templates/deployment.yaml
+    set:
+      metrics.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --metrics-bind-address=0
+      - lengthEqual:
+          path: spec.template.spec.containers[0].ports
+          count: 1
+
+  - it: renders image pull secrets as objects
+    template: templates/deployment.yaml
+    set:
+      imagePullSecrets:
+        - name: regcred
+    asserts:
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: regcred
+
+  - it: renders the health-check settings into the operator config
+    template: templates/configmap.yaml
+    set:
+      operator.dnsRefreshInterval: 30s
+      healthCheckPods.imagePullSecrets:
+        - name: regcred
+      healthCheckPods.defaultCABundle.configMapName: ca
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "dnsRefreshInterval: 30s"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?s)imagePullSecrets:\\n\\s+- name: regcred"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?s)defaultCABundle:\\n\\s+configMapName: ca\\n\\s+key: ca.crt"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "image: ghcr.io/nadd3r/external-services-operator:"
+
+  - it: uses a separate health-check image when set
+    template: templates/configmap.yaml
+    set:
+      healthCheckPods.image.repository: example.com/probe
+      healthCheckPods.image.tag: "1.0"
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "image: example.com/probe:1.0"

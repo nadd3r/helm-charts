@@ -1,0 +1,43 @@
+suite: metrics
+templates:
+  - templates/service-metrics.yaml
+  - templates/servicemonitor.yaml
+release:
+  name: test
+  namespace: test-ns
+set:
+  cloudflared.token.value: test-token
+tests:
+  - it: renders no metrics resources by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the metrics Service when enabled
+    template: templates/service-metrics.yaml
+    set:
+      metrics.service.enabled: true
+    asserts:
+      - equal:
+          path: spec.ports[0].port
+          value: 2000
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: metrics
+
+  - it: the ServiceMonitor also creates the Service
+    set:
+      metrics.serviceMonitor.enabled: true
+      metrics.serviceMonitor.labels:
+        release: prometheus
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: metrics
+        template: templates/servicemonitor.yaml
+      - equal:
+          path: metadata.labels.release
+          value: prometheus
+        template: templates/servicemonitor.yaml

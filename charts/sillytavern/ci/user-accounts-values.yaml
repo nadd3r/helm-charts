@@ -1,0 +1,8 @@
+sillytavern:
+  enableUserAccounts: true
+  defaultUser:
+    password: test-password
+persistence:
+  enabled: true
+ingress:
+  enabled: true

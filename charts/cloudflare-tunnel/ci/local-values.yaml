@@ -1,0 +1,10 @@
+cloudflared:
+  mode: local
+  tunnelId: 6ff42ae2-765d-4adf-8112-31c55c1551ef
+  credentials:
+    value: '{"AccountTag":"test","TunnelID":"6ff42ae2-765d-4adf-8112-31c55c1551ef","TunnelSecret":"dGVzdA=="}'
+  config:
+    ingress:
+      - hostname: app.example.com
+        service: http://app.{{ .Release.Namespace }}.svc.cluster.local:80
+      - service: http_status:404

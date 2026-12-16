@@ -2,10 +2,14 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "sillytavern.fullname" . }}-data
+  name: {{ include "sillytavern.claimName" . }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "sillytavern.labels" . | nindent 4 }}
+  {{- with (include "sillytavern.annotations" (dict "annotations" .Values.persistence.annotations "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
 spec:
   accessModes:
     - {{ .Values.persistence.accessMode }}

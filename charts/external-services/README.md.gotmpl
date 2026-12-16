@@ -1,0 +1,100 @@
+# External Services
+
+<img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/kubernetes.png" align="right" width="92" alt="Kubernetes logo">
+
+{{ template "repo.intro" . }}
+
+The operator source code lives in the [external-services-operator](https://github.com/CHANGEME/external-services-operator)
+repository. This chart installs the operator, the `ExternalService` CRD, RBAC and optional Prometheus monitoring.
+
+{{ template "repo.issuesNotice" . }}
+
+{{ template "repo.prerequisites" . }}
+- The Gateway API CRDs, if any ExternalService creates an HTTPRoute
+- The Prometheus Operator CRDs (`monitoring.coreos.com`), if `metrics.serviceMonitor.enabled` or
+  `metrics.prometheusRule.enabled` is true
+
+{{ template "repo.install" . }}
+
+{{ template "repo.upgrade" . }}
+
+The ExternalService CRD is part of the chart's templates (`crds.install`), so `helm upgrade` also upgrades it.
+
+### To 0.7.0
+
+- `watchNamespaces`, `leaderElection.enabled`, `logLevel`, `dnsRefreshInterval` and `resyncInterval` moved under
+  `operator`, e.g. `operator.watchNamespaces`.
+- `imagePullSecrets` and `healthCheckPods.imagePullSecrets` are now lists of objects (`- name: regcred`) instead of
+  lists of names.
+- The liveness and readiness probes are now configurable with `livenessProbe` and `readinessProbe`.
+- The pod now has the full set of chart labels, and the `app.kubernetes.io/part-of` label was removed.
+- New values: `commonLabels`, `commonAnnotations`, `extraObjects`, `strategy`, `deploymentAnnotations`,
+  `serviceAccount.automount`, `dnsPolicy`, `dnsConfig`, `initContainers`, `extraVolumes`, `startupProbe`, `extraEnv`,
+  `extraEnvFrom`, `extraVolumeMounts`, `topologySpreadConstraints` and `annotations` for the ServiceMonitor and
+  PrometheusRule.
+
+{{ template "repo.uninstall" . }}
+
+With `crds.keep` enabled (the default), the CRD and every ExternalService are kept. Delete the CRD to remove them:
+
+```console
+kubectl delete crd externalservices.externalservices.io
+```
+
+{{ template "repo.configuration" . }}
+
+### Creating an ExternalService
+
+Each backend is a server outside the cluster. The operator creates a Service and EndpointSlices for the backends and
+runs a health-check CronJob per backend, marking failing backends unready.
+
+```yaml
+apiVersion: externalservices.io/v1alpha1
+kind: ExternalService
+metadata:
+  name: legacy-api
+spec:
+  backends:
+    - name: primary
+      address: 10.0.0.10
+    - name: secondary
+      address: api.example.internal
+  ports:
+    - name: https
+      port: 443
+  healthCheck:
+    type: TCP
+  service:
+    type: LoadBalancer
+```
+
+```console
+kubectl get extsvc -A
+kubectl describe extsvc legacy-api
+```
+
+### Watched Namespaces
+
+By default the operator watches every namespace with a ClusterRoleBinding. Set `operator.watchNamespaces` to only
+watch specific namespaces; the operator then gets a RoleBinding in each of them instead. The namespaces must already
+exist.
+
+### Health Check Pods
+
+Health checks run as pods in each ExternalService's namespace, using the operator image unless
+`healthCheckPods.image.repository` is set. `healthCheckPods.imagePullSecrets` and `healthCheckPods.defaultCABundle`
+must exist in every namespace that has ExternalService resources.
+
+### Metrics and Alerts
+
+The operator serves metrics on `metrics.port`. `metrics.serviceMonitor.enabled` creates a ServiceMonitor (and the
+metrics Service) and `metrics.prometheusRule.enabled` creates alerts for unhealthy, pending and stale backends,
+unavailable services, reconcile errors and the operator being down. Each alert can be tuned or disabled under
+`metrics.prometheusRule.alerts`.
+
+## Limitations
+
+- More than one replica requires `operator.leaderElection.enabled`.
+- `crds.install` manages the CRD as a regular template. Disable it if the CRD is installed by other means.
+
+{{ template "repo.reference" . }}

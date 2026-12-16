@@ -1,0 +1,33 @@
+{{- $hc := .Values.healthCheckPods }}
+
+{{- /* Replica validation */}}
+{{- if and (gt (int .Values.replicaCount) 1) (not .Values.operator.leaderElection.enabled) }}
+  {{- fail "operator.leaderElection.enabled must be true when replicaCount is greater than 1." }}
+{{- end }}
+
+{{- /* Health check validation */}}
+{{- if or (lt (int $hc.successfulJobsHistoryLimit) 1) (lt (int $hc.failedJobsHistoryLimit) 1) }}
+  {{- fail "healthCheckPods.successfulJobsHistoryLimit and healthCheckPods.failedJobsHistoryLimit must be at least 1." }}
+{{- end }}
+{{- if and $hc.defaultCABundle.configMapName $hc.defaultCABundle.secretName }}
+  {{- fail "healthCheckPods.defaultCABundle: set configMapName or secretName, not both." }}
+{{- end }}
+
+{{- /* Image pull secret validation: entries are objects, e.g. [{name: regcred}] */}}
+{{- range $key, $secrets := dict "imagePullSecrets" .Values.imagePullSecrets "healthCheckPods.imagePullSecrets" $hc.imagePullSecrets }}
+  {{- range $secrets }}
+    {{- if not (kindIs "map" .) }}
+      {{- fail (printf "%s entries must be objects, e.g. `- name: %v`." $key .) }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+
+{{- /* Metrics validation */}}
+{{- if and (or .Values.metrics.serviceMonitor.enabled .Values.metrics.prometheusRule.enabled) (not .Values.metrics.enabled) }}
+  {{- fail "metrics.serviceMonitor.enabled and metrics.prometheusRule.enabled require metrics.enabled." }}
+{{- end }}
+
+{{- /* extraObjects validation */}}
+{{- if not (kindIs "slice" .Values.extraObjects) }}
+  {{- fail "extraObjects must be a list of Kubernetes manifests." }}
+{{- end }}

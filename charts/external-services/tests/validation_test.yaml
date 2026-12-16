@@ -1,0 +1,46 @@
+suite: validation
+templates:
+  - templates/validate-features.yaml
+tests:
+  - it: passes with the default values
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires leader election for multiple replicas
+    set:
+      replicaCount: 2
+      operator.leaderElection.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "operator.leaderElection.enabled must be true"
+
+  - it: requires a job history of at least 1
+    set:
+      healthCheckPods.failedJobsHistoryLimit: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be at least 1"
+
+  - it: rejects both CA bundle sources
+    set:
+      healthCheckPods.defaultCABundle.configMapName: a
+      healthCheckPods.defaultCABundle.secretName: b
+    asserts:
+      - failedTemplate:
+          errorPattern: "set configMapName or secretName, not both"
+
+  - it: rejects image pull secrets given as names
+    set:
+      healthCheckPods.imagePullSecrets:
+        - regcred
+    asserts:
+      - failedTemplate:
+          errorPattern: "healthCheckPods.imagePullSecrets entries must be objects"
+
+  - it: requires metrics for the ServiceMonitor
+    set:
+      metrics.enabled: false
+      metrics.serviceMonitor.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "require metrics.enabled"

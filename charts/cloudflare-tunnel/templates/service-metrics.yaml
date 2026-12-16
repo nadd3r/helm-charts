@@ -1,0 +1,23 @@
+{{- if (include "cloudflare-tunnel.metricsServiceEnabled" .) }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "cloudflare-tunnel.fullname" . }}-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cloudflare-tunnel.labels" . | nindent 4 }}
+    app.kubernetes.io/component: metrics
+  {{- with (include "cloudflare-tunnel.annotations" (dict "annotations" .Values.metrics.service.annotations "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.metrics.service.type }}
+  ports:
+    - name: metrics
+      port: {{ .Values.metrics.port }}
+      targetPort: metrics
+      protocol: TCP
+  selector:
+    {{- include "cloudflare-tunnel.selectorLabels" . | nindent 4 }}
+{{- end }}

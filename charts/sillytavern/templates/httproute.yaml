@@ -1,38 +1,37 @@
-{{- if .Values.httpRoute.enabled -}}
-  {{- $fullName := include "sillytavern.fullname" . -}}
-  {{- $svcPort := .Values.service.port -}}
+{{- if .Values.httpRoute.enabled }}
+{{- $fullname := include "sillytavern.fullname" . }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
-  name: {{ $fullName }}
+  name: {{ $fullname }}
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "sillytavern.labels" . | nindent 4 }}
-  {{- with .Values.httpRoute.annotations }}
+  {{- with (include "sillytavern.annotations" (dict "annotations" .Values.httpRoute.annotations "context" $)) }}
   annotations:
-    {{- toYaml . | nindent 4 }}
+    {{- . | nindent 4 }}
   {{- end }}
 spec:
-  parentRefs:
   {{- with .Values.httpRoute.parentRefs }}
-      {{- toYaml . | nindent 4 }}
+  parentRefs:
+    {{- tpl (toYaml .) $ | nindent 4 }}
   {{- end }}
   {{- with .Values.httpRoute.hostnames }}
   hostnames:
-    {{- toYaml . | nindent 4 }}
+    {{- tpl (toYaml .) $ | nindent 4 }}
   {{- end }}
   rules:
-  {{- range .Values.httpRoute.rules }}
-    {{- with .matches }}
-    - matches:
-      {{- toYaml . | nindent 8 }}
-    {{- end }}
-    {{- with .filters }}
+    {{- range .Values.httpRoute.rules }}
+    - backendRefs:
+        - name: {{ $fullname }}
+          port: {{ $.Values.service.port }}
+      {{- with .matches }}
+      matches:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .filters }}
       filters:
-      {{- toYaml . | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
     {{- end }}
-      backendRefs:
-        - name: {{ $fullName }}
-          port: {{ $svcPort }}
-          weight: 1
-  {{- end }}
 {{- end }}

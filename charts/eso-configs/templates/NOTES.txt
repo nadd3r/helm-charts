@@ -1,0 +1,18 @@
+The following External Secrets Operator resources were deployed:
+{{- range $name, $_ := .Values.clusterSecretStores }}
+  ClusterSecretStore/{{ $name }}
+{{- end }}
+{{- range $name, $_ := .Values.secretStores }}
+  SecretStore/{{ $name }} (namespace {{ $.Release.Namespace }})
+{{- end }}
+{{- range $name, $_ := .Values.externalSecrets }}
+  ExternalSecret/{{ $name }} (namespace {{ $.Release.Namespace }})
+{{- end }}
+{{- range $name, $_ := .Values.secrets }}
+  Secret/{{ $name }} (namespace {{ $.Release.Namespace }})
+{{- end }}
+
+Check that the stores are valid and the secrets are synced:
+
+  kubectl get clustersecretstores
+  kubectl -n {{ .Release.Namespace }} get secretstores,externalsecrets

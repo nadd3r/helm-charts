@@ -1,6 +1,6 @@
 {{- if .Values.rbac.create }}
-{{- $fullname := include "external-services.fullname" . }}
-{{- $sa := include "external-services.serviceAccountName" . }}
+  {{- $fullname := include "external-services.fullname" . }}
+  {{- $sa := include "external-services.serviceAccountName" . }}
 # Permissions for managing ExternalServices. Bound cluster-wide, or with a
 # RoleBinding per namespace when watchNamespaces is set.
 apiVersion: rbac.authorization.k8s.io/v1
@@ -9,6 +9,10 @@ metadata:
   name: {{ $fullname }}
   labels:
     {{- include "external-services.labels" . | nindent 4 }}
+  {{- with (include "external-services.annotations" (dict "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
 rules:
   - apiGroups: ["externalservices.io"]
     resources: ["externalservices"]
@@ -48,13 +52,17 @@ rules:
     resources: ["events"]
     verbs: ["create", "patch", "update"]
 ---
-{{- if empty .Values.watchNamespaces }}
+  {{- if empty .Values.operator.watchNamespaces }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
   name: {{ $fullname }}
   labels:
     {{- include "external-services.labels" . | nindent 4 }}
+  {{- with (include "external-services.annotations" (dict "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
@@ -64,8 +72,8 @@ subjects:
     name: {{ $sa }}
     namespace: {{ .Release.Namespace }}
 ---
-{{- else }}
-{{- range $ns := .Values.watchNamespaces }}
+  {{- else }}
+    {{- range $ns := .Values.operator.watchNamespaces }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
@@ -73,6 +81,10 @@ metadata:
   namespace: {{ $ns }}
   labels:
     {{- include "external-services.labels" $ | nindent 4 }}
+  {{- with (include "external-services.annotations" (dict "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
@@ -82,8 +94,8 @@ subjects:
     name: {{ $sa }}
     namespace: {{ $.Release.Namespace }}
 ---
-{{- end }}
-{{- end }}
+    {{- end }}
+  {{- end }}
 # Leader election in the operator's own namespace.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -92,6 +104,10 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "external-services.labels" . | nindent 4 }}
+  {{- with (include "external-services.annotations" (dict "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
 rules:
   - apiGroups: ["coordination.k8s.io"]
     resources: ["leases"]
@@ -107,6 +123,10 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "external-services.labels" . | nindent 4 }}
+  {{- with (include "external-services.annotations" (dict "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role

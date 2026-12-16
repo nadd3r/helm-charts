@@ -1,0 +1,46 @@
+suite: validation
+templates:
+  - templates/validate-features.yaml
+tests:
+  - it: requires an authentication or whitelist mode
+    asserts:
+      - failedTemplate:
+          errorPattern: "You must enable at least one of"
+
+  - it: requires a basic auth password
+    set:
+      sillytavern.basicAuthMode: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "username or password is missing"
+
+  - it: requires a default user password
+    set:
+      sillytavern.enableUserAccounts: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "enableUserAccounts is enabled but no password is set"
+
+  - it: rejects more than one replica
+    set:
+      sillytavern.whitelistMode: true
+      replicaCount: 2
+    asserts:
+      - failedTemplate:
+          errorPattern: "replicaCount must be 1"
+
+  - it: requires HTTPRoute parentRefs
+    set:
+      sillytavern.whitelistMode: true
+      httpRoute.enabled: true
+      httpRoute.parentRefs: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "httpRoute.parentRefs"
+
+  - it: passes with valid values
+    set:
+      sillytavern.basicAuthMode: true
+      sillytavern.basicAuthUser.password: secret
+    asserts:
+      - notFailedTemplate: {}

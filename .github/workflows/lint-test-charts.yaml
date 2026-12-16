@@ -1,0 +1,100 @@
+name: Lint and Test Charts
+
+on:
+  pull_request:
+    paths:
+      - "charts/**"
+      - "ct.yaml"
+      - ".mise/**"
+      - ".github/scripts/test-charts.sh"
+      - ".github/workflows/lint-test-charts.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Only the tools these jobs need, at the versions pinned in .mise/config.toml.
+  # lefthook is included because mise runs `lefthook install` after installing.
+  MISE_TOOLS: helm helm-ct helm-docs github:helm-unittest/helm-unittest lefthook
+
+jobs:
+  docs:
+    name: Check generated READMEs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install tools
+        uses: jdx/mise-action@v5
+        with:
+          install_args: ${{ env.MISE_TOOLS }}
+
+      - name: Run helm-docs
+        run: |
+          helm-docs \
+            --chart-search-root=charts \
+            --sort-values-order=file \
+            --template-files=charts/_templates.gotmpl \
+            --template-files=README.md.gotmpl
+
+      - name: Fail if READMEs are out of date
+        run: |
+          if ! git diff --exit-code -- 'charts/*/README.md'; then
+            echo "::error::Chart READMEs are out of date. Run helm-docs (or commit through lefthook) and commit the result."
+            exit 1
+          fi
+          untracked="$(git ls-files --others --exclude-standard -- 'charts/*/README.md')"
+          if [[ -n "${untracked}" ]]; then
+            echo "::error::Chart READMEs are missing: ${untracked}"
+            exit 1
+          fi
+
+  test:
+    name: Lint and unit test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install tools
+        uses: jdx/mise-action@v5
+        with:
+          install_args: ${{ env.MISE_TOOLS }}
+
+      - name: Lint and unit test every chart
+        run: .github/scripts/test-charts.sh
+
+  ct-lint:
+    name: Chart testing (ct lint)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # ct compares against the target branch to find changed charts and
+          # to check that their versions were bumped.
+          fetch-depth: 0
+
+      - name: Install tools
+        uses: jdx/mise-action@v5
+        with:
+          install_args: ${{ env.MISE_TOOLS }}
+
+      - name: List changed charts
+        id: changed
+        run: |
+          changed="$(ct list-changed --config ct.yaml)"
+          echo "${changed}"
+          if [[ -n "${changed}" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run ct lint
+        if: steps.changed.outputs.changed == 'true'
+        run: ct lint --config ct.yaml

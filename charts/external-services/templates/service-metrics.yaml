@@ -1,0 +1,23 @@
+{{- if (include "external-services.metricsServiceEnabled" .) }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "external-services.fullname" . }}-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "external-services.labels" . | nindent 4 }}
+    app.kubernetes.io/component: metrics
+  {{- with (include "external-services.annotations" (dict "annotations" .Values.metrics.service.annotations "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.metrics.service.type }}
+  ports:
+    - name: metrics
+      port: {{ .Values.metrics.port }}
+      targetPort: metrics
+      protocol: TCP
+  selector:
+    {{- include "external-services.selectorLabels" . | nindent 4 }}
+{{- end }}

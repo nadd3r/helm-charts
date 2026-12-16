@@ -1,0 +1,64 @@
+suite: networking
+templates:
+  - templates/service.yaml
+  - templates/ingress.yaml
+  - templates/httproute.yaml
+release:
+  name: test
+set:
+  sillytavern.whitelistMode: true
+tests:
+  - it: renders only the Service by default
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/service.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/ingress.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/httproute.yaml
+
+  - it: renders the Ingress
+    template: templates/ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.className: nginx
+      ingress.tls:
+        - secretName: tls
+          hosts:
+            - sillytavern.example.com
+    asserts:
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+      - equal:
+          path: spec.rules[0].host
+          value: sillytavern.example.com
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service
+          value:
+            name: test-sillytavern
+            port:
+              name: http
+      - equal:
+          path: spec.tls[0].secretName
+          value: tls
+
+  - it: renders the HTTPRoute
+    template: templates/httproute.yaml
+    set:
+      httpRoute.enabled: true
+    asserts:
+      - equal:
+          path: spec.hostnames[0]
+          value: sillytavern.example.com
+      - equal:
+          path: spec.rules[0].backendRefs[0]
+          value:
+            name: test-sillytavern
+            port: 8000
+      - equal:
+          path: spec.rules[0].matches[0].path.value
+          value: /

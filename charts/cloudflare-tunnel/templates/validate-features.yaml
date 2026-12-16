@@ -1,18 +1,18 @@
-{{- $cf := .Values.cloudflared -}}
+{{- $cf := .Values.cloudflared }}
 
-{{- /* Mode validation */ -}}
+{{- /* Mode validation */}}
 {{- if not (has $cf.mode (list "token" "local")) }}
   {{- fail (printf "cloudflared.mode must be either `token` or `local`, got `%s`." $cf.mode) }}
 {{- end }}
 
-{{- /* Token mode validation */ -}}
+{{- /* Token mode validation */}}
 {{- if eq $cf.mode "token" }}
   {{- if and (not $cf.token.existingSecret.name) (empty $cf.token.value) }}
     {{- fail "cloudflared.mode is `token` but no token is set. You must supply cloudflared.token.value or cloudflared.token.existingSecret.name." }}
   {{- end }}
 {{- end }}
 
-{{- /* Local mode validation */ -}}
+{{- /* Local mode validation */}}
 {{- if eq $cf.mode "local" }}
   {{- if empty $cf.tunnelId }}
     {{- fail "cloudflared.mode is `local` but cloudflared.tunnelId is not set." }}
@@ -25,12 +25,15 @@
   {{- end }}
 {{- end }}
 
-{{- /* ServiceMonitor validation */ -}}
-{{- if and .Values.metrics.serviceMonitor.enabled (not .Values.metrics.service.enabled) }}
-  {{- fail "metrics.serviceMonitor.enabled requires metrics.service.enabled to be true." }}
+{{- /* Protocol validation */}}
+{{- if not (has $cf.protocol (list "auto" "quic" "http2")) }}
+  {{- fail (printf "cloudflared.protocol must be one of `auto`, `quic` or `http2`, got `%s`." $cf.protocol) }}
 {{- end }}
-
-{{- /* Post-quantum validation */ -}}
 {{- if and $cf.postQuantum (eq $cf.protocol "http2") }}
   {{- fail "cloudflared.postQuantum is not supported when cloudflared.protocol is `http2`." }}
+{{- end }}
+
+{{- /* extraObjects validation */}}
+{{- if not (kindIs "slice" .Values.extraObjects) }}
+  {{- fail "extraObjects must be a list of Kubernetes manifests." }}
 {{- end }}

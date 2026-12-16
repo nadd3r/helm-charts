@@ -1,0 +1,7 @@
+sillytavern:
+  basicAuthMode: true
+  basicAuthUser:
+    password: test-password
+readinessProbe:
+  tcpSocket:
+    port: http

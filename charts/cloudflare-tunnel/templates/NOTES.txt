@@ -1,0 +1,24 @@
+{{- $fullname := include "cloudflare-tunnel.fullname" . }}
+cloudflared is running in `{{ .Values.cloudflared.mode }}` mode with {{ .Values.replicaCount }} replica(s) in namespace {{ .Release.Namespace }}.
+
+Check that the tunnel connected:
+
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ $fullname }}
+  kubectl -n {{ .Release.Namespace }} logs deployment/{{ $fullname }} | grep -i "registered tunnel connection"
+{{- if eq .Values.cloudflared.mode "token" }}
+
+Public hostnames for this tunnel are configured in the Cloudflare dashboard.
+{{- else }}
+
+Public hostnames are routed by the ingress rules in
+{{- if .Values.cloudflared.config.existingConfigMap.name }} ConfigMap {{ .Values.cloudflared.config.existingConfigMap.name }}.
+{{- else }} ConfigMap {{ $fullname }}-config.
+{{- end }}
+Each hostname also needs a DNS record:
+
+  cloudflared tunnel route dns {{ .Values.cloudflared.tunnelId }} <hostname>
+{{- end }}
+{{- if (include "cloudflare-tunnel.metricsServiceEnabled" .) }}
+
+Metrics are served by Service {{ $fullname }}-metrics on port {{ .Values.metrics.port }}.
+{{- end }}

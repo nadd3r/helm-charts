@@ -1,0 +1,18 @@
+secretStores:
+  fake:
+    provider:
+      fake:
+        data:
+          - key: test-key
+            value: test-value
+externalSecrets:
+  test:
+    secretStoreRef:
+      kind: SecretStore
+      name: fake
+    target:
+      name: test
+    data:
+      - secretKey: value
+        remoteRef:
+          key: test-key

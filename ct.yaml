@@ -1,0 +1,13 @@
+# chart-testing (ct) configuration: https://github.com/helm/chart-testing
+#   ct lint --config ct.yaml
+#   ct install --config ct.yaml   (installs changed charts into the current kube context)
+chart-dirs:
+  - charts
+target-branch: main
+remote: origin
+check-version-increment: true
+validate-maintainers: false
+# yamllint and yamale are not part of the toolchain; oxfmt formats the YAML instead.
+validate-yaml: false
+validate-chart-schema: false
+helm-extra-args: --timeout 300s

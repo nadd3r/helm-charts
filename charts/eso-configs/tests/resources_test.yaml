@@ -1,0 +1,114 @@
+suite: resources
+templates:
+  - templates/clustersecretstore.yaml
+  - templates/secretstore.yaml
+  - templates/externalsecret.yaml
+  - templates/secret.yaml
+release:
+  name: test
+  namespace: test-ns
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a ClusterSecretStore without a namespace
+    template: templates/clustersecretstore.yaml
+    set:
+      clusterSecretStores:
+        vault:
+          provider:
+            vault:
+              server: https://vault.example.com
+    asserts:
+      - isKind:
+          of: ClusterSecretStore
+      - equal:
+          path: metadata.name
+          value: vault
+      - notExists:
+          path: metadata.namespace
+      - equal:
+          path: spec.provider.vault.server
+          value: https://vault.example.com
+
+  - it: renders one document per SecretStore in the release namespace
+    template: templates/secretstore.yaml
+    set:
+      secretStores:
+        a:
+          provider:
+            fake: {}
+        b:
+          provider:
+            fake: {}
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.namespace
+          value: test-ns
+
+  - it: passes ExternalSecret templates through unchanged
+    template: templates/externalsecret.yaml
+    set:
+      externalSecrets:
+        db:
+          secretStoreRef:
+            kind: SecretStore
+            name: a
+          target:
+            template:
+              data:
+                url: "postgres://{{ .user }}@db"
+    asserts:
+      - equal:
+          path: spec.target.template.data.url
+          value: "postgres://{{ .user }}@db"
+
+  - it: renders Secrets as stringData
+    template: templates/secret.yaml
+    set:
+      secrets:
+        token:
+          value: abc
+    asserts:
+      - equal:
+          path: stringData.value
+          value: abc
+      - equal:
+          path: metadata.namespace
+          value: test-ns
+
+  - it: adds standard labels, commonLabels and commonAnnotations
+    set:
+      commonLabels:
+        team: platform
+      commonAnnotations:
+        owner: "{{ .Release.Name }}"
+      clusterSecretStores:
+        a:
+          provider:
+            fake: {}
+      secretStores:
+        a:
+          provider:
+            fake: {}
+      externalSecrets:
+        a:
+          secretStoreRef:
+            name: a
+      secrets:
+        a:
+          k: v
+    asserts:
+      - isSubset:
+          path: metadata.labels
+          content:
+            app.kubernetes.io/name: eso-configs
+            app.kubernetes.io/instance: test
+            team: platform
+      - equal:
+          path: metadata.annotations.owner
+          value: test

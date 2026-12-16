@@ -1,3 +1,4 @@
+{{- $st := .Values.sillytavern }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -5,16 +6,16 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "sillytavern.labels" . | nindent 4 }}
-  {{- with .Values.deploymentAnnotations }}
+  {{- with (include "sillytavern.annotations" (dict "annotations" .Values.deploymentAnnotations "context" $)) }}
   annotations:
-    {{- tpl (toYaml .) $ | nindent 4 }}
+    {{- . | nindent 4 }}
   {{- end }}
 spec:
   replicas: {{ .Values.replicaCount }}
   {{- with .Values.strategy }}
   strategy:
     {{- toYaml . | nindent 4 }}
-  {{- end}}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "sillytavern.selectorLabels" . | nindent 6 }}
@@ -25,39 +26,39 @@ spec:
         {{- if (include "sillytavern.secretNeeded" .) }}
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
         {{- end }}
-      {{- with .Values.podAnnotations }}
-        {{- tpl (toYaml .) $ | nindent 8 }}
-      {{- end }}
+        {{- with .Values.podAnnotations }}
+          {{- tpl (toYaml .) $ | nindent 8 }}
+        {{- end }}
       labels:
         {{- include "sillytavern.labels" . | nindent 8 }}
-      {{- with .Values.podLabels }}
-        {{- tpl (toYaml .) $ | nindent 8 }}
-      {{- end }}
+        {{- with .Values.podLabels }}
+          {{- tpl (toYaml .) $ | nindent 8 }}
+        {{- end }}
     spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "sillytavern.serviceAccountName" . }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
       {{- with .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       {{- with .Values.dnsPolicy }}
-      dnsPolicy: {{ tpl . $ | quote }}
+      dnsPolicy: {{ tpl . $ }}
       {{- end }}
       {{- with .Values.dnsConfig }}
       dnsConfig:
         {{- tpl (toYaml .) $ | nindent 8 }}
       {{- end }}
-      {{- if .Values.sillytavern.enableUserAccounts }}
+      {{- if or $st.enableUserAccounts .Values.initContainers }}
       initContainers:
+        {{- if $st.enableUserAccounts }}
         - name: set-default-user-password
-          {{- with .Values.securityContext }}
-          securityContext:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          image: {{ include "sillytavern.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["/bin/sh", "-c"]
           args:
@@ -70,35 +71,64 @@ spec:
               # Official handle is default-user
               node recover.js default-user "$ST_DEFAULT_USER_PASSWORD"
           env:
-          - name: ST_DEFAULT_USER_PASSWORD
-            {{- if .Values.sillytavern.defaultUser.existingSecret.name }}
-            valueFrom:
-              secretKeyRef:
-                name: {{ .Values.sillytavern.defaultUser.existingSecret.name }}
-                key: {{ .Values.sillytavern.defaultUser.existingSecret.key }}
-            {{- else }}
-            valueFrom:
-              secretKeyRef:
-                name: {{ include "sillytavern.fullname" . }}-secrets
-                key: DEFAULT_USER_PASSWORD
-            {{- end }}
-          volumeMounts:
-            - mountPath: /home/node/app/config/config.yaml
-              name: {{ include "sillytavern.fullname" . }}-config
-              subPath: config.yaml
-            {{- if .Values.persistence.enabled }}
-            - mountPath: /home/node/app/data
-              name: {{ include "sillytavern.fullname" . }}-data
-            {{- end }}
-      {{- end }}
-      containers:
-        - name: {{ .Chart.Name }}
+            - name: ST_DEFAULT_USER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  {{- if $st.defaultUser.existingSecret.name }}
+                  name: {{ $st.defaultUser.existingSecret.name }}
+                  key: {{ $st.defaultUser.existingSecret.key }}
+                  {{- else }}
+                  name: {{ include "sillytavern.fullname" . }}-secrets
+                  key: DEFAULT_USER_PASSWORD
+                  {{- end }}
           {{- with .Values.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          volumeMounts:
+            - name: config
+              mountPath: /home/node/app/config/config.yaml
+              subPath: config.yaml
+            - name: data
+              mountPath: /home/node/app/data
+        {{- end }}
+        {{- with .Values.initContainers }}
+          {{- tpl (toYaml .) $ | nindent 8 }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: sillytavern
+          image: {{ include "sillytavern.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- $basicAuthExisting := and $st.basicAuthMode $st.basicAuthUser.existingSecret.name }}
+          {{- if or $basicAuthExisting .Values.extraEnv }}
+          env:
+            {{- if $basicAuthExisting }}
+            - name: SILLYTAVERN_BASICAUTHUSER_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $st.basicAuthUser.existingSecret.name }}
+                  key: {{ $st.basicAuthUser.existingSecret.usernameKey }}
+            - name: SILLYTAVERN_BASICAUTHUSER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $st.basicAuthUser.existingSecret.name }}
+                  key: {{ $st.basicAuthUser.existingSecret.passwordKey }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+              {{- tpl (toYaml .) $ | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          {{- if or (include "sillytavern.secretNeeded" .) .Values.extraEnvFrom }}
+          envFrom:
+            {{- if (include "sillytavern.secretNeeded" .) }}
+            - secretRef:
+                name: {{ include "sillytavern.fullname" . }}-secrets
+            {{- end }}
+            {{- with .Values.extraEnvFrom }}
+              {{- tpl (toYaml .) $ | nindent 12 }}
+            {{- end }}
+          {{- end }}
           ports:
             - name: http
               containerPort: {{ .Values.service.port }}
@@ -111,69 +141,54 @@ spec:
           readinessProbe:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+          {{- with .Values.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           {{- with .Values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- if (include "sillytavern.secretNeeded" .) }}
-          envFrom:
-          - secretRef:
-              name: {{ include "sillytavern.fullname" . }}-secrets
-          {{- end }}
-          {{- $basicAuthExisting := and .Values.sillytavern.basicAuthMode .Values.sillytavern.basicAuthUser.existingSecret.name }}
-          {{- if or $basicAuthExisting .Values.extraEnv }}
-          env:
-          {{- if $basicAuthExisting }}
-          - name: SILLYTAVERN_BASICAUTHUSER_USERNAME
-            valueFrom:
-              secretKeyRef:
-                name: {{ .Values.sillytavern.basicAuthUser.existingSecret.name }}
-                key: {{ .Values.sillytavern.basicAuthUser.existingSecret.usernameKey }}
-          - name: SILLYTAVERN_BASICAUTHUSER_PASSWORD
-            valueFrom:
-              secretKeyRef:
-                name: {{ .Values.sillytavern.basicAuthUser.existingSecret.name }}
-                key: {{ .Values.sillytavern.basicAuthUser.existingSecret.passwordKey }}
-          {{- end }}
-          {{- with .Values.extraEnv }}
-            {{- toYaml . | nindent 10 }}
-          {{- end }}
-          {{- end }}
-          volumeMounts:
-          - mountPath: /home/node/app/config/config.yaml
-            name: {{ include "sillytavern.fullname" . }}-config
-            subPath: config.yaml
-          {{- if .Values.persistence.enabled }}
-          - mountPath: /home/node/app/data
-            name: {{ include "sillytavern.fullname" . }}-data
-          {{- end }}
-          {{- with .Values.additionalVolumeMounts }}
+          {{- with .Values.securityContext }}
+          securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /home/node/app/config/config.yaml
+              subPath: config.yaml
+            - name: data
+              mountPath: /home/node/app/data
+            {{- with .Values.extraVolumeMounts }}
+              {{- tpl (toYaml .) $ | nindent 12 }}
+            {{- end }}
       volumes:
-      - name: {{ include "sillytavern.fullname" . }}-config
-        configMap:
-          name: {{ include "sillytavern.fullname" . }}-config
-      {{- if .Values.persistence.enabled }}
-      - name: {{ include "sillytavern.fullname" . }}-data
-        persistentVolumeClaim:
-          claimName: {{ include "sillytavern.fullname" . }}-data
-      {{- else }}
-      - name: {{ include "sillytavern.fullname" . }}-data
-        emptyDir: {}
-      {{- end }}
-      {{- with .Values.additionalVolumes }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        - name: config
+          configMap:
+            name: {{ include "sillytavern.fullname" . }}-config
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "sillytavern.claimName" . }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- with .Values.extraVolumes }}
+          {{- tpl (toYaml .) $ | nindent 8 }}
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       {{- with .Values.affinity }}
       affinity:
-        {{- toYaml . | nindent 8 }}
+        {{- tpl (toYaml .) $ | nindent 8 }}
       {{- end }}
       {{- with .Values.tolerations }}
       tolerations:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- tpl (toYaml .) $ | nindent 8 }}
       {{- end }}

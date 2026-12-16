@@ -1,0 +1,26 @@
+{{- $fullname := include "sillytavern.fullname" . }}
+SillyTavern is running in namespace {{ .Release.Namespace }}.
+
+Access it at:
+{{- if .Values.httpRoute.enabled }}
+{{- range .Values.httpRoute.hostnames }}
+  https://{{ tpl . $ }}
+{{- end }}
+{{- else if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ tpl .host $ }}
+{{- end }}
+{{- else }}
+
+  kubectl -n {{ .Release.Namespace }} port-forward service/{{ $fullname }} {{ .Values.service.port }}:{{ .Values.service.port }}
+
+and open http://127.0.0.1:{{ .Values.service.port }}
+{{- end }}
+{{- if not .Values.persistence.enabled }}
+
+WARNING: persistence.enabled is false. Users, chats and characters are lost when the pod is replaced.
+{{- end }}
+{{- if .Values.sillytavern.securityOverride }}
+
+WARNING: sillytavern.securityOverride is enabled. SillyTavern starts without its security checks.
+{{- end }}
