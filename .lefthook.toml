@@ -54,5 +54,6 @@ parallel = true
 
 [pre-push.commands.ct-lint]
 # Same checks as CI, including the version bump against origin/main.
+# Charts whose only change is their generated README.md are skipped.
 glob = ["charts/**", "ct.yaml"]
-run = "ct lint --config ct.yaml"
+run = ".github/scripts/ct-lint.sh"

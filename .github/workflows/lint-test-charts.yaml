@@ -7,6 +7,7 @@ on:
       - "ct.yaml"
       - ".mise/**"
       - ".github/scripts/test-charts.sh"
+      - ".github/scripts/ct-lint.sh"
       - ".github/workflows/lint-test-charts.yaml"
   workflow_dispatch:
 
@@ -86,15 +87,6 @@ jobs:
         with:
           install_args: ${{ env.MISE_TOOLS }}
 
-      - name: List changed charts
-        id: changed
-        run: |
-          changed="$(ct list-changed --config ct.yaml)"
-          echo "${changed}"
-          if [[ -n "${changed}" ]]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Run ct lint
-        if: steps.changed.outputs.changed == 'true'
-        run: ct lint --config ct.yaml
+      - name: Run ct lint on changed charts
+        # Charts whose only change is their generated README.md are skipped.
+        run: .github/scripts/ct-lint.sh
