@@ -1,0 +1,915 @@
+# Default values for kanbn.
+# Every value is documented in the chart README, grouped by section.
+
+# -- Override the chart name.
+# @section -- Common
+nameOverride: ""
+# -- Override the fully qualified app name.
+# @section -- Common
+fullnameOverride: ""
+# -- Labels added to every resource (templated).
+# @section -- Common
+commonLabels: {}
+# -- Annotations added to every resource (templated).
+# @section -- Common
+commonAnnotations: {}
+# -- Extra Kubernetes manifests to deploy alongside the chart (templated).
+# @section -- Common
+extraObjects: []
+#  - apiVersion: v1
+#    kind: ConfigMap
+#    metadata:
+#      name: example
+#    data:
+#      key: value
+
+# -- Secrets for pulling images from a private registry, e.g. `[{name: regcred}]`. Used by both Deployments.
+# @section -- Image
+imagePullSecrets: []
+
+serviceAccount:
+  # -- Create a ServiceAccount, used by both Deployments.
+  # @section -- Service Account
+  create: false
+  # -- Automatically mount the ServiceAccount's API credentials.
+  # @section -- Service Account
+  automount: false
+  # -- Annotations added to the ServiceAccount (templated).
+  # @section -- Service Account
+  annotations: {}
+  # -- ServiceAccount name. Generated from the fullname template when empty and `create` is true.
+  # @section -- Service Account
+  name: ""
+
+# -- Pod security context, used by both Deployments. The Kan images run as UID and GID 1000.
+# @section -- Pod
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+# -- Init containers (templated), added to the pods of both Deployments.
+# @section -- Pod
+initContainers: []
+
+# -- Node labels for pod assignment. Used by both Deployments unless `web.nodeSelector` or `api.nodeSelector` is set.
+# @section -- Scheduling
+nodeSelector: {}
+# -- Tolerations for pod assignment. Used by both Deployments unless `web.tolerations` or `api.tolerations` is set.
+# @section -- Scheduling
+tolerations: []
+# -- Affinity rules for pod assignment (templated). Used by both Deployments unless `web.affinity` or
+# `api.affinity` is set.
+# @section -- Scheduling
+affinity: {}
+# -- Topology spread constraints for the pods (templated). Used by both Deployments unless
+# `web.topologySpreadConstraints` or `api.topologySpreadConstraints` is set.
+# @section -- Scheduling
+topologySpreadConstraints: []
+
+# The web frontend (ghcr.io/kanbn/kan-web). It serves the UI and forwards API requests to the api Service.
+web:
+  # -- Number of web replicas. Scale this up to serve more users; every replica uses the same api Service.
+  # @section -- Web Deployment
+  replicaCount: 1
+  # -- Deployment update strategy.
+  # @section -- Web Deployment
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  # -- Annotations added to the Deployment (templated).
+  # @section -- Web Deployment
+  deploymentAnnotations: {}
+
+  image:
+    # -- Image repository.
+    # @section -- Web Image
+    repository: ghcr.io/kanbn/kan-web
+    # -- Image tag. Defaults to the chart `appVersion`.
+    # @section -- Web Image
+    tag: ""
+    # -- Image pull policy.
+    # @section -- Web Image
+    pullPolicy: IfNotPresent
+
+  # -- Annotations added to the pod (templated).
+  # @section -- Web Pod
+  podAnnotations: {}
+  # -- Labels added to the pod (templated).
+  # @section -- Web Pod
+  podLabels: {}
+  # -- Priority class for the pod.
+  # @section -- Web Pod
+  priorityClassName: ""
+  # -- Pod DNS policy (templated).
+  # @section -- Web Pod
+  dnsPolicy: ""
+  # -- Pod DNS config (templated).
+  # @section -- Web Pod
+  dnsConfig: {}
+  # -- Extra volumes added to the pod (templated).
+  # @section -- Web Pod
+  extraVolumes: []
+  #  - name: foo
+  #    secret:
+  #      secretName: mysecret
+
+  # -- Container security context. The root filesystem is writable because the web container writes the
+  # runtime `NEXT_PUBLIC_*` settings to `public/__ENV.js` when it starts.
+  # @section -- Web Container
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: false
+    capabilities:
+      drop:
+        - ALL
+  # -- Container resource requests and limits.
+  # @section -- Web Container
+  resources: {}
+  #  requests:
+  #    cpu: 100m
+  #    memory: 256Mi
+  #  limits:
+  #    memory: 512Mi
+  # -- Container liveness probe. `/api/health` returns 503 when Kan cannot reach the database.
+  # @section -- Web Container
+  livenessProbe:
+    httpGet:
+      path: /api/health
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  # -- Container readiness probe.
+  # @section -- Web Container
+  readinessProbe:
+    httpGet:
+      path: /api/health
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Container startup probe.
+  # @section -- Web Container
+  startupProbe:
+    httpGet:
+      path: /api/health
+      port: http
+    periodSeconds: 5
+    timeoutSeconds: 5
+    failureThreshold: 30
+  # -- Extra environment variables (templated). They take precedence over the variables set by the chart.
+  # @section -- Web Container
+  extraEnv: []
+  #  - name: NODE_OPTIONS
+  #    value: --max-old-space-size=512
+  # -- Extra environment variable sources (templated).
+  # @section -- Web Container
+  extraEnvFrom: []
+  # -- Extra volume mounts added to the container (templated).
+  # @section -- Web Container
+  extraVolumeMounts: []
+  #  - name: foo
+  #    mountPath: /etc/foo
+  #    readOnly: true
+
+  # -- Node labels for pod assignment. Overrides the top-level `nodeSelector`.
+  # @section -- Web Scheduling
+  nodeSelector: {}
+  # -- Tolerations for pod assignment. Overrides the top-level `tolerations`.
+  # @section -- Web Scheduling
+  tolerations: []
+  # -- Affinity rules for pod assignment (templated). Overrides the top-level `affinity`.
+  # @section -- Web Scheduling
+  affinity: {}
+  # -- Topology spread constraints for the pod (templated). Overrides the top-level `topologySpreadConstraints`.
+  # @section -- Web Scheduling
+  topologySpreadConstraints: []
+  #  - maxSkew: 1
+  #    topologyKey: kubernetes.io/hostname
+  #    whenUnsatisfiable: ScheduleAnyway
+  #    labelSelector:
+  #      matchLabels:
+  #        app.kubernetes.io/instance: "{{ .Release.Name }}"
+  #        app.kubernetes.io/component: web
+
+  service:
+    # -- Service type.
+    # @section -- Web Service
+    type: ClusterIP
+    # -- Service port. The container listens on port 3000.
+    # @section -- Web Service
+    port: 3000
+    # -- Annotations added to the Service (templated).
+    # @section -- Web Service
+    annotations: {}
+
+# The API backend (ghcr.io/kanbn/kan-api). It is only reachable inside the cluster.
+api:
+  # -- Run the database migrations when the API starts (`RUN_MIGRATIONS`). When disabled, run them yourself
+  # before upgrading, e.g. with the `ghcr.io/kanbn/kan-migrate` image in `initContainers`.
+  # @section -- API Deployment
+  runMigrations: true
+  # -- Number of api replicas.
+  # @section -- API Deployment
+  replicaCount: 1
+  # -- Deployment update strategy. With `runMigrations`, new pods should start one at a time, so that only one
+  # pod applies the migrations.
+  # @section -- API Deployment
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  # -- Annotations added to the Deployment (templated).
+  # @section -- API Deployment
+  deploymentAnnotations: {}
+
+  image:
+    # -- Image repository.
+    # @section -- API Image
+    repository: ghcr.io/kanbn/kan-api
+    # -- Image tag. Defaults to the chart `appVersion`.
+    # @section -- API Image
+    tag: ""
+    # -- Image pull policy.
+    # @section -- API Image
+    pullPolicy: IfNotPresent
+
+  # -- Annotations added to the pod (templated).
+  # @section -- API Pod
+  podAnnotations: {}
+  # -- Labels added to the pod (templated).
+  # @section -- API Pod
+  podLabels: {}
+  # -- Priority class for the pod.
+  # @section -- API Pod
+  priorityClassName: ""
+  # -- Pod DNS policy (templated).
+  # @section -- API Pod
+  dnsPolicy: ""
+  # -- Pod DNS config (templated).
+  # @section -- API Pod
+  dnsConfig: {}
+  # -- Extra volumes added to the pod (templated).
+  # @section -- API Pod
+  extraVolumes: []
+
+  # -- Container security context.
+  # @section -- API Container
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+  # -- Container resource requests and limits.
+  # @section -- API Container
+  resources: {}
+  #  requests:
+  #    cpu: 100m
+  #    memory: 256Mi
+  #  limits:
+  #    memory: 512Mi
+  # -- Container liveness probe. `/health` returns 503 when the API cannot reach the database.
+  # @section -- API Container
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  # -- Container readiness probe.
+  # @section -- API Container
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Container startup probe. Allows up to 10 minutes for the migrations to run on startup.
+  # @section -- API Container
+  startupProbe:
+    httpGet:
+      path: /health
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 60
+  # -- Extra environment variables (templated). They take precedence over the variables set by the chart.
+  # @section -- API Container
+  extraEnv: []
+  # -- Extra environment variable sources (templated).
+  # @section -- API Container
+  extraEnvFrom: []
+  # -- Extra volume mounts added to the container (templated).
+  # @section -- API Container
+  extraVolumeMounts: []
+
+  # -- Node labels for pod assignment. Overrides the top-level `nodeSelector`.
+  # @section -- API Scheduling
+  nodeSelector: {}
+  # -- Tolerations for pod assignment. Overrides the top-level `tolerations`.
+  # @section -- API Scheduling
+  tolerations: []
+  # -- Affinity rules for pod assignment (templated). Overrides the top-level `affinity`.
+  # @section -- API Scheduling
+  affinity: {}
+  # -- Topology spread constraints for the pod (templated). Overrides the top-level `topologySpreadConstraints`.
+  # @section -- API Scheduling
+  topologySpreadConstraints: []
+
+  service:
+    # -- Service port. The Service is always `ClusterIP`; the container listens on port 4000.
+    # @section -- API Service
+    port: 4000
+    # -- Annotations added to the Service (templated).
+    # @section -- API Service
+    annotations: {}
+
+ingress:
+  # -- Create an Ingress for the web Service.
+  # @section -- Networking
+  enabled: false
+  # -- IngressClass name.
+  # @section -- Networking
+  className: ""
+  # -- Annotations added to the Ingress (templated).
+  # @section -- Networking
+  annotations: {}
+  #  cert-manager.io/cluster-issuer: letsencrypt
+  # -- Ingress hosts and paths.
+  # @section -- Networking
+  hosts:
+    - host: kan.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  # -- Ingress TLS configuration.
+  # @section -- Networking
+  tls: []
+  #  - secretName: kan-tls
+  #    hosts:
+  #      - kan.example.com
+
+# Requires the Gateway API CRDs and a Gateway controller (see https://gateway-api.sigs.k8s.io/guides/).
+httpRoute:
+  # -- Create a Gateway API HTTPRoute for the web Service.
+  # @section -- Networking
+  enabled: false
+  # -- Annotations added to the HTTPRoute (templated).
+  # @section -- Networking
+  annotations: {}
+  # -- Gateways the HTTPRoute is attached to.
+  # @section -- Networking
+  parentRefs:
+    - name: gateway
+      sectionName: http
+      # namespace: default
+  # -- Hostnames matched by the HTTPRoute.
+  # @section -- Networking
+  hostnames:
+    - kan.example.com
+  # -- HTTPRoute rules. Each rule is routed to the web Service.
+  # @section -- Networking
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+
+# Kan configuration, passed to both containers as environment variables. Empty strings are not set, so Kan's own
+# defaults apply. See https://docs.kan.bn/self-hosting/configuration
+kan:
+  # -- Public URL of Kan, e.g. `https://kan.example.com` (`NEXT_PUBLIC_BASE_URL`). Required.
+  # @section -- Kan
+  baseUrl: ""
+  # -- Log level: `debug`, `info`, `warn` or `error` (`LOG_LEVEL`). Kan defaults to `info`.
+  # @section -- Kan
+  logLevel: ""
+  # -- Stop open boards from updating in real time (`DISABLE_REALTIME_UPDATES`).
+  # @section -- Kan
+  disableRealtimeUpdates: false
+  # -- Let webhooks reach private network addresses, such as a service on your LAN (`WEBHOOK_ALLOW_PRIVATE_IPS`).
+  # Loopback and link-local addresses stay blocked. Never enable this on an instance other people can sign up to.
+  # @section -- Kan
+  webhookAllowPrivateIps: false
+  # -- Hide the "Powered by Kan" branding on public boards and emails (`NEXT_PUBLIC_WHITE_LABEL_HIDE_POWERED_BY`).
+  # @section -- Kan
+  whiteLabelHidePoweredBy: false
+  # -- The only header trusted for the client IP when rate limiting (`RATE_LIMIT_IP_HEADER`), e.g.
+  # `cf-connecting-ip` behind Cloudflare or `x-real-ip` behind nginx. When empty, the first `X-Forwarded-For`
+  # entry is used, which clients can spoof.
+  # @section -- Kan
+  rateLimitIpHeader: ""
+  adminApiKey:
+    # -- Admin API key (`KAN_ADMIN_API_KEY`). Ignored when `existingSecret.name` is set.
+    # @section -- Kan
+    value: ""
+    existingSecret:
+      # -- Use an existing Secret for the admin API key.
+      # @section -- Kan
+      name: ""
+      # -- Key in the existing Secret holding the admin API key.
+      # @section -- Kan
+      key: KAN_ADMIN_API_KEY
+
+  # Postgres database. Kan does not bundle one: use CloudNativePG, a managed database or any other Postgres.
+  database:
+    # -- Postgres connection URL (`POSTGRES_URL`), e.g. `postgresql://kan:password@postgres:5432/kan`. Add
+    # `?sslmode=require` to connect over TLS. Required unless `existingSecret.name` is set.
+    # @section -- Database
+    url: ""
+    existingSecret:
+      # -- Use an existing Secret for the connection URL, e.g. the `<cluster>-app` Secret of a CloudNativePG
+      # cluster.
+      # @section -- Database
+      name: ""
+      # -- Key in the existing Secret holding the connection URL. CloudNativePG uses `uri`.
+      # @section -- Database
+      key: POSTGRES_URL
+
+  # Redis, used to share rate limits between replicas. When not set, rate limits are kept in memory per pod.
+  redis:
+    # -- Redis connection URL (`REDIS_URL`), e.g. `redis://default:password@redis:6379`. Ignored when
+    # `existingSecret.name` is set.
+    # @section -- Redis
+    url: ""
+    existingSecret:
+      # -- Use an existing Secret for the connection URL.
+      # @section -- Redis
+      name: ""
+      # -- Key in the existing Secret holding the connection URL.
+      # @section -- Redis
+      key: REDIS_URL
+
+  auth:
+    # -- Secret used to sign sessions (`BETTER_AUTH_SECRET`), at least 32 random characters, e.g. from
+    # `openssl rand -base64 32`. Required unless `existingSecret.name` is set.
+    # @section -- Auth
+    secret: ""
+    existingSecret:
+      # -- Use an existing Secret for the auth secret.
+      # @section -- Auth
+      name: ""
+      # -- Key in the existing Secret holding the auth secret.
+      # @section -- Auth
+      key: BETTER_AUTH_SECRET
+    # -- Allow sign in and sign up with email and password (`NEXT_PUBLIC_ALLOW_CREDENTIALS`). Only disable this
+    # when an OIDC or social provider is configured, otherwise nobody can create the first account.
+    # @section -- Auth
+    allowCredentials: true
+    # -- Stop new sign-ups (`NEXT_PUBLIC_DISABLE_SIGN_UP`). Invited users can still join. Enable it after the
+    # first account is created.
+    # @section -- Auth
+    disableSignUp: false
+    # -- Extra origins trusted for authentication requests (`BETTER_AUTH_TRUSTED_ORIGINS`). `baseUrl` is always
+    # trusted.
+    # @section -- Auth
+    trustedOrigins: []
+    # -- Restrict OIDC and social sign-ins to these email domains (`BETTER_AUTH_ALLOWED_DOMAINS`). With Google, the
+    # first domain is also sent as the hosted domain.
+    # @section -- Auth
+    allowedDomains: []
+    # -- Domain the auth cookies are set for (`BETTER_AUTH_COOKIE_DOMAIN`), e.g. `example.com` to share sign-in
+    # across subdomains.
+    # @section -- Auth
+    cookieDomain: ""
+    # -- Auth cookie name prefix (`BETTER_AUTH_COOKIE_PREFIX`). Kan defaults to `kan`. Give each instance its own
+    # prefix when they share `cookieDomain`.
+    # @section -- Auth
+    cookiePrefix: ""
+
+  # Generic OpenID Connect provider, e.g. Authentik, Authelia, Keycloak or Pocket ID.
+  # Redirect URI: <baseUrl>/api/auth/callback/oidc
+  oidc:
+    # -- OIDC discovery URL (`OIDC_DISCOVERY_URL`), e.g.
+    # `https://auth.example.com/application/o/kan/.well-known/openid-configuration`. Enables OIDC sign-in.
+    # @section -- OIDC
+    discoveryUrl: ""
+    # -- OIDC client ID (`OIDC_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+    # @section -- OIDC
+    clientId: ""
+    # -- OIDC client secret (`OIDC_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+    # @section -- OIDC
+    clientSecret: ""
+    existingSecret:
+      # -- Use an existing Secret for the OIDC client ID and secret.
+      # @section -- OIDC
+      name: ""
+      # -- Key in the existing Secret holding the client ID.
+      # @section -- OIDC
+      clientIdKey: OIDC_CLIENT_ID
+      # -- Key in the existing Secret holding the client secret.
+      # @section -- OIDC
+      clientSecretKey: OIDC_CLIENT_SECRET
+
+  # Social sign-in providers. A provider is enabled when both its client ID and secret are set, either inline
+  # or from `existingSecret`. Redirect URI: <baseUrl>/api/auth/callback/<provider>
+  providers:
+    apple:
+      # -- Apple client ID (`APPLE_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- Apple
+      clientId: ""
+      # -- Apple client secret (`APPLE_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- Apple
+      clientSecret: ""
+      # -- Apple app bundle identifier (`APPLE_APP_BUNDLE_IDENTIFIER`).
+      # @section -- Apple
+      appBundleIdentifier: ""
+      existingSecret:
+        # -- Use an existing Secret for the Apple client ID and secret.
+        # @section -- Apple
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- Apple
+        clientIdKey: APPLE_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- Apple
+        clientSecretKey: APPLE_CLIENT_SECRET
+    discord:
+      # -- Discord client ID (`DISCORD_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- Discord
+      clientId: ""
+      # -- Discord client secret (`DISCORD_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- Discord
+      clientSecret: ""
+      existingSecret:
+        # -- Use an existing Secret for the Discord client ID and secret.
+        # @section -- Discord
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- Discord
+        clientIdKey: DISCORD_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- Discord
+        clientSecretKey: DISCORD_CLIENT_SECRET
+    dropbox:
+      # -- Dropbox client ID (`DROPBOX_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- Dropbox
+      clientId: ""
+      # -- Dropbox client secret (`DROPBOX_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- Dropbox
+      clientSecret: ""
+      existingSecret:
+        # -- Use an existing Secret for the Dropbox client ID and secret.
+        # @section -- Dropbox
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- Dropbox
+        clientIdKey: DROPBOX_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- Dropbox
+        clientSecretKey: DROPBOX_CLIENT_SECRET
+    github:
+      # -- GitHub client ID (`GITHUB_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- GitHub
+      clientId: ""
+      # -- GitHub client secret (`GITHUB_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- GitHub
+      clientSecret: ""
+      existingSecret:
+        # -- Use an existing Secret for the GitHub client ID and secret.
+        # @section -- GitHub
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- GitHub
+        clientIdKey: GITHUB_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- GitHub
+        clientSecretKey: GITHUB_CLIENT_SECRET
+    gitlab:
+      # -- GitLab client ID (`GITLAB_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- GitLab
+      clientId: ""
+      # -- GitLab client secret (`GITLAB_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- GitLab
+      clientSecret: ""
+      # -- GitLab issuer URL for self-managed GitLab (`GITLAB_ISSUER`), e.g. `https://gitlab.example.com`.
+      # @section -- GitLab
+      issuer: ""
+      existingSecret:
+        # -- Use an existing Secret for the GitLab client ID and secret.
+        # @section -- GitLab
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- GitLab
+        clientIdKey: GITLAB_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- GitLab
+        clientSecretKey: GITLAB_CLIENT_SECRET
+    google:
+      # -- Google client ID (`GOOGLE_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- Google
+      clientId: ""
+      # -- Google client secret (`GOOGLE_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- Google
+      clientSecret: ""
+      existingSecret:
+        # -- Use an existing Secret for the Google client ID and secret.
+        # @section -- Google
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- Google
+        clientIdKey: GOOGLE_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- Google
+        clientSecretKey: GOOGLE_CLIENT_SECRET
+    kick:
+      # -- Kick client ID (`KICK_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- Kick
+      clientId: ""
+      # -- Kick client secret (`KICK_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- Kick
+      clientSecret: ""
+      existingSecret:
+        # -- Use an existing Secret for the Kick client ID and secret.
+        # @section -- Kick
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- Kick
+        clientIdKey: KICK_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- Kick
+        clientSecretKey: KICK_CLIENT_SECRET
+    linkedin:
+      # -- LinkedIn client ID (`LINKEDIN_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- LinkedIn
+      clientId: ""
+      # -- LinkedIn client secret (`LINKEDIN_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- LinkedIn
+      clientSecret: ""
+      existingSecret:
+        # -- Use an existing Secret for the LinkedIn client ID and secret.
+        # @section -- LinkedIn
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- LinkedIn
+        clientIdKey: LINKEDIN_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- LinkedIn
+        clientSecretKey: LINKEDIN_CLIENT_SECRET
+    microsoft:
+      # -- Microsoft client ID (`MICROSOFT_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- Microsoft
+      clientId: ""
+      # -- Microsoft client secret (`MICROSOFT_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- Microsoft
+      clientSecret: ""
+      existingSecret:
+        # -- Use an existing Secret for the Microsoft client ID and secret.
+        # @section -- Microsoft
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- Microsoft
+        clientIdKey: MICROSOFT_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- Microsoft
+        clientSecretKey: MICROSOFT_CLIENT_SECRET
+    reddit:
+      # -- Reddit client ID (`REDDIT_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- Reddit
+      clientId: ""
+      # -- Reddit client secret (`REDDIT_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- Reddit
+      clientSecret: ""
+      existingSecret:
+        # -- Use an existing Secret for the Reddit client ID and secret.
+        # @section -- Reddit
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- Reddit
+        clientIdKey: REDDIT_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- Reddit
+        clientSecretKey: REDDIT_CLIENT_SECRET
+    roblox:
+      # -- Roblox client ID (`ROBLOX_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- Roblox
+      clientId: ""
+      # -- Roblox client secret (`ROBLOX_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- Roblox
+      clientSecret: ""
+      existingSecret:
+        # -- Use an existing Secret for the Roblox client ID and secret.
+        # @section -- Roblox
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- Roblox
+        clientIdKey: ROBLOX_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- Roblox
+        clientSecretKey: ROBLOX_CLIENT_SECRET
+    spotify:
+      # -- Spotify client ID (`SPOTIFY_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- Spotify
+      clientId: ""
+      # -- Spotify client secret (`SPOTIFY_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- Spotify
+      clientSecret: ""
+      existingSecret:
+        # -- Use an existing Secret for the Spotify client ID and secret.
+        # @section -- Spotify
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- Spotify
+        clientIdKey: SPOTIFY_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- Spotify
+        clientSecretKey: SPOTIFY_CLIENT_SECRET
+    tiktok:
+      # -- TikTok client ID (`TIKTOK_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- TikTok
+      clientId: ""
+      # -- TikTok client secret (`TIKTOK_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- TikTok
+      clientSecret: ""
+      # -- TikTok client key (`TIKTOK_CLIENT_KEY`).
+      # @section -- TikTok
+      clientKey: ""
+      existingSecret:
+        # -- Use an existing Secret for the TikTok client ID and secret.
+        # @section -- TikTok
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- TikTok
+        clientIdKey: TIKTOK_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- TikTok
+        clientSecretKey: TIKTOK_CLIENT_SECRET
+    twitch:
+      # -- Twitch client ID (`TWITCH_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- Twitch
+      clientId: ""
+      # -- Twitch client secret (`TWITCH_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- Twitch
+      clientSecret: ""
+      existingSecret:
+        # -- Use an existing Secret for the Twitch client ID and secret.
+        # @section -- Twitch
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- Twitch
+        clientIdKey: TWITCH_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- Twitch
+        clientSecretKey: TWITCH_CLIENT_SECRET
+    twitter:
+      # -- Twitter (X) client ID (`TWITTER_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- Twitter
+      clientId: ""
+      # -- Twitter (X) client secret (`TWITTER_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- Twitter
+      clientSecret: ""
+      existingSecret:
+        # -- Use an existing Secret for the Twitter client ID and secret.
+        # @section -- Twitter
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- Twitter
+        clientIdKey: TWITTER_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- Twitter
+        clientSecretKey: TWITTER_CLIENT_SECRET
+    vk:
+      # -- VK client ID (`VK_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- VK
+      clientId: ""
+      # -- VK client secret (`VK_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- VK
+      clientSecret: ""
+      existingSecret:
+        # -- Use an existing Secret for the VK client ID and secret.
+        # @section -- VK
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- VK
+        clientIdKey: VK_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- VK
+        clientSecretKey: VK_CLIENT_SECRET
+    zoom:
+      # -- Zoom client ID (`ZOOM_CLIENT_ID`). Ignored when `existingSecret.name` is set.
+      # @section -- Zoom
+      clientId: ""
+      # -- Zoom client secret (`ZOOM_CLIENT_SECRET`). Ignored when `existingSecret.name` is set.
+      # @section -- Zoom
+      clientSecret: ""
+      existingSecret:
+        # -- Use an existing Secret for the Zoom client ID and secret.
+        # @section -- Zoom
+        name: ""
+        # -- Key in the existing Secret holding the client ID.
+        # @section -- Zoom
+        clientIdKey: ZOOM_CLIENT_ID
+        # -- Key in the existing Secret holding the client secret.
+        # @section -- Zoom
+        clientSecretKey: ZOOM_CLIENT_SECRET
+
+  # Email, used for invitations, sign-in codes, password resets and notifications.
+  email:
+    # -- Turn every email feature off (`NEXT_PUBLIC_DISABLE_EMAIL`).
+    # @section -- Email
+    disabled: false
+    # -- Sender address (`EMAIL_FROM`), e.g. `Kan <kan@example.com>`.
+    # @section -- Email
+    from: ""
+    smtp:
+      # -- SMTP server host (`SMTP_HOST`).
+      # @section -- Email
+      host: ""
+      # -- SMTP server port (`SMTP_PORT`).
+      # @section -- Email
+      port: 465
+      # -- Connect with TLS from the start (`SMTP_SECURE`). Disable it for STARTTLS, e.g. on port 587.
+      # @section -- Email
+      secure: true
+      # -- Reject SMTP servers with invalid TLS certificates (`SMTP_REJECT_UNAUTHORIZED`).
+      # @section -- Email
+      rejectUnauthorized: true
+      # -- SMTP username (`SMTP_USER`). Ignored when `existingSecret.name` is set.
+      # @section -- Email
+      user: ""
+      # -- SMTP password (`SMTP_PASSWORD`). Ignored when `existingSecret.name` is set.
+      # @section -- Email
+      password: ""
+      existingSecret:
+        # -- Use an existing Secret for the SMTP username and password.
+        # @section -- Email
+        name: ""
+        # -- Key in the existing Secret holding the username.
+        # @section -- Email
+        userKey: SMTP_USER
+        # -- Key in the existing Secret holding the password.
+        # @section -- Email
+        passwordKey: SMTP_PASSWORD
+
+  # S3 or S3-compatible storage (MinIO, Cloudflare R2, DigitalOcean Spaces, ...) for avatars and attachments.
+  # File uploads are disabled when it is not configured.
+  storage:
+    # -- S3 region (`S3_REGION`). Kan defaults to `us-east-1`; most S3-compatible providers ignore it.
+    # @section -- Storage
+    region: ""
+    # -- S3 endpoint for S3-compatible providers (`S3_ENDPOINT`), e.g. `https://minio.example.com`. Leave empty
+    # for AWS S3 and set `publicUrl` instead.
+    # @section -- Storage
+    endpoint: ""
+    # -- Use path-style URLs (`S3_FORCE_PATH_STYLE`). Most self-hosted providers such as MinIO need it.
+    # @section -- Storage
+    forcePathStyle: false
+    # -- Use virtual-hosted-style URLs (`bucket.domain`) for files in the browser
+    # (`NEXT_PUBLIC_USE_VIRTUAL_HOSTED_URLS`).
+    # @section -- Storage
+    useVirtualHostedUrls: false
+    # -- Public base URL of the storage (`NEXT_PUBLIC_STORAGE_URL`). Required for attachment downloads; with
+    # `endpoint` it also forms the download allowlist.
+    # @section -- Storage
+    publicUrl: ""
+    # -- Storage domain used to build file URLs (`NEXT_PUBLIC_STORAGE_DOMAIN`).
+    # @section -- Storage
+    domain: ""
+    # -- Bucket for avatars (`NEXT_PUBLIC_AVATAR_BUCKET_NAME`).
+    # @section -- Storage
+    avatarBucket: ""
+    # -- Bucket for attachments (`NEXT_PUBLIC_ATTACHMENTS_BUCKET_NAME`).
+    # @section -- Storage
+    attachmentsBucket: ""
+    # -- Avatar upload size limit in bytes (`S3_AVATAR_UPLOAD_LIMIT`). Kan defaults to 2 MiB.
+    # @section -- Storage
+    avatarUploadLimit: ""
+    # -- S3 access key ID (`S3_ACCESS_KEY_ID`). Ignored when `existingSecret.name` is set.
+    # @section -- Storage
+    accessKeyId: ""
+    # -- S3 secret access key (`S3_SECRET_ACCESS_KEY`). Ignored when `existingSecret.name` is set.
+    # @section -- Storage
+    secretAccessKey: ""
+    existingSecret:
+      # -- Use an existing Secret for the S3 credentials.
+      # @section -- Storage
+      name: ""
+      # -- Key in the existing Secret holding the access key ID.
+      # @section -- Storage
+      accessKeyIdKey: S3_ACCESS_KEY_ID
+      # -- Key in the existing Secret holding the secret access key.
+      # @section -- Storage
+      secretAccessKeyKey: S3_SECRET_ACCESS_KEY
+
+  # Trello import. Create a Power-Up at https://trello.com/power-ups/admin to get an API key.
+  trello:
+    # -- Trello API key (`TRELLO_APP_API_KEY`). Enables importing boards from Trello. Ignored when
+    # `existingSecret.name` is set.
+    # @section -- Trello
+    apiKey: ""
+    existingSecret:
+      # -- Use an existing Secret for the Trello API key.
+      # @section -- Trello
+      name: ""
+      # -- Key in the existing Secret holding the API key.
+      # @section -- Trello
+      key: TRELLO_APP_API_KEY

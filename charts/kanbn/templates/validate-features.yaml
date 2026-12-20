@@ -1,0 +1,64 @@
+{{- $k := .Values.kan }}
+
+{{- /* Required settings */}}
+{{- if empty $k.baseUrl }}
+  {{- fail "kan.baseUrl is required. Set it to the public URL of Kan, e.g. https://kan.example.com." }}
+{{- end }}
+{{- if not (regexMatch "^https?://" $k.baseUrl) }}
+  {{- fail (printf "kan.baseUrl must start with http:// or https://, got `%s`." $k.baseUrl) }}
+{{- end }}
+{{- if and (not $k.auth.existingSecret.name) (empty $k.auth.secret) }}
+  {{- fail "No auth secret is set. You must supply kan.auth.secret or kan.auth.existingSecret.name." }}
+{{- end }}
+{{- if and (not $k.auth.existingSecret.name) (lt (len (toString $k.auth.secret)) 32) }}
+  {{- fail "kan.auth.secret must be at least 32 characters long." }}
+{{- end }}
+{{- if and (not $k.database.existingSecret.name) (empty $k.database.url) }}
+  {{- fail "No database is set. Kan needs an external Postgres database: you must supply kan.database.url or kan.database.existingSecret.name." }}
+{{- end }}
+{{- if and (not $k.database.existingSecret.name) (not (regexMatch "^postgres(ql)?://" $k.database.url)) }}
+  {{- fail "kan.database.url must be a Postgres connection URL starting with postgresql:// or postgres://." }}
+{{- end }}
+{{- if and $k.redis.url (not $k.redis.existingSecret.name) (not (regexMatch "^rediss?://" $k.redis.url)) }}
+  {{- fail "kan.redis.url must be a Redis connection URL starting with redis:// or rediss://." }}
+{{- end }}
+
+{{- /* OIDC validation: Kan only enables OIDC when the discovery URL, client ID and client secret are all set */}}
+{{- $oidc := $k.oidc }}
+{{- $oidcCredentials := or $oidc.existingSecret.name $oidc.clientId $oidc.clientSecret }}
+{{- if or $oidc.discoveryUrl $oidcCredentials }}
+  {{- if empty $oidc.discoveryUrl }}
+    {{- fail "kan.oidc.discoveryUrl is required when an OIDC client ID or secret is set." }}
+  {{- end }}
+  {{- if and (not $oidc.existingSecret.name) (or (empty $oidc.clientId) (empty $oidc.clientSecret)) }}
+    {{- fail "kan.oidc.discoveryUrl is set but the client ID or secret is missing. You must supply kan.oidc.clientId and kan.oidc.clientSecret or kan.oidc.existingSecret.name." }}
+  {{- end }}
+{{- end }}
+
+{{- /* Social provider validation: a provider needs both a client ID and a client secret */}}
+{{- range $provider, $p := $k.providers }}
+  {{- if and (not $p.existingSecret.name) (or $p.clientId $p.clientSecret) (or (empty $p.clientId) (empty $p.clientSecret)) }}
+    {{- fail (printf "kan.providers.%s needs both clientId and clientSecret, or existingSecret.name." $provider) }}
+  {{- end }}
+{{- end }}
+
+{{- /* Email validation */}}
+{{- if and $k.email.smtp.host (not $k.email.disabled) (empty $k.email.from) }}
+  {{- fail "kan.email.from is required when kan.email.smtp.host is set." }}
+{{- end }}
+
+{{- /* Storage validation */}}
+{{- $s3 := $k.storage }}
+{{- if and (not $s3.existingSecret.name) (or $s3.accessKeyId $s3.secretAccessKey) (or (empty $s3.accessKeyId) (empty $s3.secretAccessKey)) }}
+  {{- fail "kan.storage needs both accessKeyId and secretAccessKey, or existingSecret.name." }}
+{{- end }}
+
+{{- /* Networking validation */}}
+{{- if and .Values.httpRoute.enabled (empty .Values.httpRoute.parentRefs) }}
+  {{- fail "httpRoute.enabled requires at least one entry in httpRoute.parentRefs." }}
+{{- end }}
+
+{{- /* extraObjects validation */}}
+{{- if not (kindIs "slice" .Values.extraObjects) }}
+  {{- fail "extraObjects must be a list of Kubernetes manifests." }}
+{{- end }}

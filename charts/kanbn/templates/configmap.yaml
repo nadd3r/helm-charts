@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kanbn.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kanbn.labels" . | nindent 4 }}
+  {{- with (include "kanbn.annotations" (dict "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+data:
+  {{- range (fromYamlArray (include "kanbn.env" .)) }}
+    {{- if and .value (not .sensitive) (not .secretName) }}
+  {{ .name }}: {{ .value | quote }}
+    {{- end }}
+  {{- end }}

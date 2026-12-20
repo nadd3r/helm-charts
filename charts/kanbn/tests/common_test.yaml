@@ -1,0 +1,104 @@
+suite: common values
+templates:
+  - templates/deployment-web.yaml
+  - templates/deployment-api.yaml
+  - templates/service-web.yaml
+  - templates/service-api.yaml
+  - templates/configmap.yaml
+  - templates/secret.yaml
+  - templates/extra-objects.yaml
+release:
+  name: test
+  namespace: test-ns
+set:
+  kan.baseUrl: https://kan.example.com
+  kan.auth.secret: test-secret-0123456789abcdef0123456789
+  kan.database.url: postgresql://kan:password@postgres:5432/kan
+tests:
+  - it: renders standard labels and the release namespace
+    templates:
+      - templates/deployment-web.yaml
+      - templates/deployment-api.yaml
+      - templates/service-web.yaml
+      - templates/service-api.yaml
+      - templates/configmap.yaml
+      - templates/secret.yaml
+    asserts:
+      - isSubset:
+          path: metadata.labels
+          content:
+            app.kubernetes.io/name: kanbn
+            app.kubernetes.io/instance: test
+            app.kubernetes.io/managed-by: Helm
+      - equal:
+          path: metadata.namespace
+          value: test-ns
+
+  - it: adds the component label to the web resources
+    templates:
+      - templates/deployment-web.yaml
+      - templates/service-web.yaml
+    asserts:
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: web
+      - equal:
+          path: metadata.name
+          value: test-kanbn-web
+
+  - it: adds the component label to the api resources
+    templates:
+      - templates/deployment-api.yaml
+      - templates/service-api.yaml
+    asserts:
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: api
+      - equal:
+          path: metadata.name
+          value: test-kanbn-api
+
+  - it: applies fullnameOverride
+    templates:
+      - templates/deployment-web.yaml
+      - templates/configmap.yaml
+    set:
+      fullnameOverride: custom
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: ^custom-(web|config)$
+
+  - it: adds commonLabels and commonAnnotations to every resource
+    templates:
+      - templates/deployment-web.yaml
+      - templates/deployment-api.yaml
+      - templates/service-web.yaml
+      - templates/service-api.yaml
+      - templates/configmap.yaml
+      - templates/secret.yaml
+    set:
+      commonLabels:
+        team: platform
+      commonAnnotations:
+        owner: "{{ .Release.Name }}"
+    asserts:
+      - equal:
+          path: metadata.labels.team
+          value: platform
+      - equal:
+          path: metadata.annotations.owner
+          value: test
+
+  - it: renders templated extraObjects
+    template: templates/extra-objects.yaml
+    set:
+      extraObjects:
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "{{ .Release.Name }}-extra"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-extra

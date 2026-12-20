@@ -1,0 +1,232 @@
+suite: deployment
+templates:
+  - templates/deployment-web.yaml
+  - templates/deployment-api.yaml
+  - templates/configmap.yaml
+  - templates/secret.yaml
+release:
+  name: test
+set:
+  kan.baseUrl: https://kan.example.com
+  kan.auth.secret: test-secret-0123456789abcdef0123456789
+  kan.database.url: postgresql://kan:password@postgres:5432/kan
+tests:
+  - it: defaults the image tags to the chart appVersion
+    templates:
+      - templates/deployment-web.yaml
+      - templates/deployment-api.yaml
+    chart:
+      appVersion: 1.2.3
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/kanbn/kan-(web|api):1\.2\.3$
+
+  - it: overrides the image tag per component
+    template: templates/deployment-api.yaml
+    set:
+      api.image.tag: 0.8.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/kanbn/kan-api:0.8.0
+
+  - it: points the web container at the api Service
+    template: templates/deployment-web.yaml
+    set:
+      api.service.port: 8080
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAN_API_URL
+            value: http://test-kanbn-api:8080
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 3000
+
+  - it: runs the migrations on API startup by default
+    template: templates/deployment-api.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RUN_MIGRATIONS
+            value: "true"
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 4000
+
+  - it: disables the migrations on API startup
+    template: templates/deployment-api.yaml
+    set:
+      api.runMigrations: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RUN_MIGRATIONS
+            value: "false"
+
+  - it: loads the ConfigMap and Secret into both containers
+    templates:
+      - templates/deployment-web.yaml
+      - templates/deployment-api.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - configMapRef:
+                name: test-kanbn-config
+            - secretRef:
+                name: test-kanbn-secrets
+      - exists:
+          path: spec.template.metadata.annotations["checksum/config"]
+      - exists:
+          path: spec.template.metadata.annotations["checksum/secret"]
+
+  - it: reads credentials from existing Secrets without rendering the chart Secret
+    templates:
+      - templates/deployment-api.yaml
+      - templates/secret.yaml
+    set:
+      kan.auth.secret: ""
+      kan.auth.existingSecret.name: kan-auth
+      kan.database.url: ""
+      kan.database.existingSecret.name: kan-db-app
+      kan.database.existingSecret.key: uri
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_URL
+            valueFrom:
+              secretKeyRef:
+                name: kan-db-app
+                key: uri
+        template: templates/deployment-api.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BETTER_AUTH_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: kan-auth
+                key: BETTER_AUTH_SECRET
+        template: templates/deployment-api.yaml
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - configMapRef:
+                name: test-kanbn-config
+        template: templates/deployment-api.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/secret.yaml
+
+  - it: renders templated extraEnv, extraEnvFrom and extra volumes
+    template: templates/deployment-api.yaml
+    set:
+      api.extraEnv:
+        - name: RELEASE
+          value: "{{ .Release.Name }}"
+      api.extraEnvFrom:
+        - secretRef:
+            name: extra
+      api.extraVolumes:
+        - name: foo
+          emptyDir: {}
+      api.extraVolumeMounts:
+        - name: foo
+          mountPath: /foo
+    chart:
+      appVersion: 1.2.3
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RELEASE
+            value: test
+      - contains:
+          path: spec.template.spec.containers[0].envFrom
+          content:
+            secretRef:
+              name: extra
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: foo
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: foo
+            mountPath: /foo
+
+  - it: adds the templated initContainers to both Deployments
+    templates:
+      - templates/deployment-web.yaml
+      - templates/deployment-api.yaml
+    set:
+      initContainers:
+        - name: migrate
+          image: "ghcr.io/kanbn/kan-migrate:{{ .Chart.AppVersion }}"
+    chart:
+      appVersion: 1.2.3
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: ghcr.io/kanbn/kan-migrate:1.2.3
+
+  - it: uses the top-level scheduling values unless the component overrides them
+    templates:
+      - templates/deployment-web.yaml
+      - templates/deployment-api.yaml
+    set:
+      nodeSelector:
+        pool: shared
+      api.nodeSelector:
+        pool: api
+    asserts:
+      - equal:
+          path: spec.template.spec.nodeSelector.pool
+          value: shared
+        template: templates/deployment-web.yaml
+      - equal:
+          path: spec.template.spec.nodeSelector.pool
+          value: api
+        template: templates/deployment-api.yaml
+
+  - it: sets the replicas per component
+    templates:
+      - templates/deployment-web.yaml
+      - templates/deployment-api.yaml
+    set:
+      web.replicaCount: 3
+      api.replicaCount: 2
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 3
+        template: templates/deployment-web.yaml
+      - equal:
+          path: spec.replicas
+          value: 2
+        template: templates/deployment-api.yaml
+
+  - it: runs as a non-root user with a read-only root filesystem for the API
+    templates:
+      - templates/deployment-web.yaml
+      - templates/deployment-api.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 1000
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: false
+        template: templates/deployment-web.yaml
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+        template: templates/deployment-api.yaml

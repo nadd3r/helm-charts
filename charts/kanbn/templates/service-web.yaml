@@ -1,0 +1,21 @@
+{{- $component := dict "component" "web" "context" $ }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kanbn.componentName" $component }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kanbn.componentLabels" $component | nindent 4 }}
+  {{- with (include "kanbn.annotations" (dict "annotations" .Values.web.service.annotations "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.web.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.web.service.port }}
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "kanbn.componentSelectorLabels" $component | nindent 4 }}

@@ -1,0 +1,89 @@
+suite: networking
+templates:
+  - templates/service-web.yaml
+  - templates/service-api.yaml
+  - templates/ingress.yaml
+  - templates/httproute.yaml
+release:
+  name: test
+set:
+  kan.baseUrl: https://kan.example.com
+  kan.auth.secret: test-secret-0123456789abcdef0123456789
+  kan.database.url: postgresql://kan:password@postgres:5432/kan
+tests:
+  - it: renders only the Services by default
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/service-web.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/service-api.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/ingress.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/httproute.yaml
+
+  - it: keeps the api Service internal
+    template: templates/service-api.yaml
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: api
+
+  - it: sets the web Service type
+    template: templates/service-web.yaml
+    set:
+      web.service.type: LoadBalancer
+    asserts:
+      - equal:
+          path: spec.type
+          value: LoadBalancer
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: web
+
+  - it: routes the Ingress to the web Service
+    template: templates/ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.className: nginx
+      ingress.tls:
+        - secretName: tls
+          hosts:
+            - kan.example.com
+    asserts:
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+      - equal:
+          path: spec.rules[0].host
+          value: kan.example.com
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service
+          value:
+            name: test-kanbn-web
+            port:
+              name: http
+      - equal:
+          path: spec.tls[0].secretName
+          value: tls
+
+  - it: routes the HTTPRoute to the web Service
+    template: templates/httproute.yaml
+    set:
+      httpRoute.enabled: true
+    asserts:
+      - equal:
+          path: spec.hostnames[0]
+          value: kan.example.com
+      - equal:
+          path: spec.rules[0].backendRefs[0]
+          value:
+            name: test-kanbn-web
+            port: 3000
