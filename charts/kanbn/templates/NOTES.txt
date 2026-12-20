@@ -1,0 +1,43 @@
+{{- $k := .Values.kan }}
+{{- $webService := include "kanbn.componentName" (dict "component" "web" "context" $) }}
+Kan is running in namespace {{ .Release.Namespace }}.
+
+Access it at:
+{{- if .Values.httpRoute.enabled }}
+{{- range .Values.httpRoute.hostnames }}
+  https://{{ tpl . $ }}
+{{- end }}
+{{- else if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ tpl .host $ }}
+{{- end }}
+{{- else }}
+
+  kubectl -n {{ .Release.Namespace }} port-forward service/{{ $webService }} 3000:{{ .Values.web.service.port }}
+
+and open http://localhost:3000. Sign-in only works on {{ $k.baseUrl }} (kan.baseUrl).
+{{- end }}
+{{- $providers := list }}
+{{- range $provider, $p := $k.providers }}
+  {{- if or $p.existingSecret.name $p.clientId }}
+    {{- $providers = append $providers $provider }}
+  {{- end }}
+{{- end }}
+{{- $oidc := or $k.oidc.discoveryUrl $k.oidc.existingSecret.name }}
+{{- if and (not $k.auth.allowCredentials) (not $oidc) (empty $providers) }}
+
+WARNING: kan.auth.allowCredentials is false and no OIDC or social provider is configured. Nobody can sign in.
+{{- else if and $k.auth.allowCredentials (not $k.auth.disableSignUp) }}
+
+Anyone who can reach Kan can sign up. Once your account is created, set kan.auth.disableSignUp=true to allow
+only invited users to join.
+{{- end }}
+{{- if not .Values.api.runMigrations }}
+
+WARNING: api.runMigrations is false. Run the database migrations yourself before every upgrade.
+{{- end }}
+{{- if and .Values.api.runMigrations (gt (int .Values.api.replicaCount) 1) .Release.IsInstall }}
+
+WARNING: api.replicaCount is greater than 1, so several API pods applied the migrations at the same time on this
+first install. Pods that failed restart and recover once the migrations are done.
+{{- end }}

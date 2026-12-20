@@ -1,0 +1,111 @@
+suite: validation
+templates:
+  - templates/validate-features.yaml
+set:
+  kan.baseUrl: https://kan.example.com
+  kan.auth.secret: test-secret-0123456789abcdef0123456789
+  kan.database.url: postgresql://kan:password@postgres:5432/kan
+tests:
+  - it: passes with valid values
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires the base URL
+    set:
+      kan.baseUrl: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "kan.baseUrl is required"
+
+  - it: requires an http or https base URL
+    set:
+      kan.baseUrl: kan.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "kan.baseUrl must start with http"
+
+  - it: requires an auth secret
+    set:
+      kan.auth.secret: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "No auth secret is set"
+
+  - it: requires a long auth secret
+    set:
+      kan.auth.secret: short
+    asserts:
+      - failedTemplate:
+          errorPattern: "at least 32 characters"
+
+  - it: accepts an auth secret from an existing Secret
+    set:
+      kan.auth.secret: ""
+      kan.auth.existingSecret.name: kan-auth
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires a database
+    set:
+      kan.database.url: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "No database is set"
+
+  - it: requires a Postgres URL
+    set:
+      kan.database.url: mysql://kan@db/kan
+    asserts:
+      - failedTemplate:
+          errorPattern: "kan.database.url must be a Postgres connection URL"
+
+  - it: requires a Redis URL
+    set:
+      kan.redis.url: redis.example.com:6379
+    asserts:
+      - failedTemplate:
+          errorPattern: "kan.redis.url must be a Redis connection URL"
+
+  - it: requires the OIDC discovery URL with OIDC credentials
+    set:
+      kan.oidc.existingSecret.name: kan-oidc
+    asserts:
+      - failedTemplate:
+          errorPattern: "kan.oidc.discoveryUrl is required"
+
+  - it: requires the OIDC client credentials with a discovery URL
+    set:
+      kan.oidc.discoveryUrl: https://auth.example.com/.well-known/openid-configuration
+      kan.oidc.clientId: kan
+    asserts:
+      - failedTemplate:
+          errorPattern: "the client ID or secret is missing"
+
+  - it: requires both provider credentials
+    set:
+      kan.providers.github.clientId: github-id
+    asserts:
+      - failedTemplate:
+          errorPattern: "kan.providers.github needs both clientId and clientSecret"
+
+  - it: requires a sender address with SMTP
+    set:
+      kan.email.smtp.host: smtp.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "kan.email.from is required"
+
+  - it: requires both S3 credentials
+    set:
+      kan.storage.accessKeyId: access
+    asserts:
+      - failedTemplate:
+          errorPattern: "kan.storage needs both accessKeyId and secretAccessKey"
+
+  - it: requires HTTPRoute parentRefs
+    set:
+      httpRoute.enabled: true
+      httpRoute.parentRefs: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "httpRoute.parentRefs"

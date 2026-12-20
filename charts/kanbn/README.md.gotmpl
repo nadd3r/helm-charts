@@ -1,0 +1,200 @@
+{{- define "repo.installArgs" }} \
+  --set kan.baseUrl=https://kan.example.com \
+  --set kan.auth.secret=$(openssl rand -base64 32) \
+  --set kan.database.url=postgresql://<user>:<password>@<host>:5432/<database>
+{{- end -}}
+
+# Kan
+
+<img src="https://raw.githubusercontent.com/kanbn/kan/main/apps/web/public/icon-512.png" align="right" width="92" alt="Kan logo">
+
+{{ template "repo.intro" . }}
+
+{{ template "repo.upstreamNotice" . }}
+
+{{ template "repo.prerequisites" . }}
+- A PostgreSQL database, e.g. from [CloudNativePG](https://cloudnative-pg.io) or a managed provider. The chart
+  does not deploy one
+- Optional: Redis, to share rate limits between replicas
+- Optional: S3 or S3-compatible storage for avatars and attachments, and an SMTP server for email
+- The Gateway API CRDs and a Gateway controller, if `httpRoute.enabled` is true
+
+{{ template "repo.install" . }}
+
+{{ template "repo.upgrade" . }}
+
+With `api.runMigrations` enabled (the default), the API applies the database migrations of the new version when
+it starts. Back up the database before upgrading: Kan migrations cannot always be rolled back. Read the
+[Kan release notes](https://github.com/kanbn/kan/releases) before upgrading, especially between minor versions.
+
+{{ template "repo.uninstall" . }}
+
+Kan's data lives in the external database and storage, which are not deleted.
+
+{{ template "repo.configuration" . }}
+
+### Architecture
+
+The chart runs Kan as two Deployments, using the split images from the upstream project:
+
+| Component | Image                   | Port | Exposed                                        |
+| --------- | ----------------------- | ---- | ---------------------------------------------- |
+| `web`     | `ghcr.io/kanbn/kan-web` | 3000 | Yes, through `ingress` or `httpRoute`          |
+| `api`     | `ghcr.io/kanbn/kan-api` | 4000 | No, the api Service is internal to the cluster |
+
+The web container serves the UI and forwards `/api/auth` and `/api/v1` requests to the api Service, so only the
+web Service needs to be exposed. Scale `web.replicaCount` to serve more users; every web pod uses the same api
+Service.
+
+Both containers receive the whole Kan configuration from the `kan` values: settings in a ConfigMap, credentials
+in a Secret, and values from existing Secrets as `secretKeyRef` environment variables. Empty values are not
+set, so Kan's own defaults apply.
+
+### External Database
+
+Kan needs PostgreSQL. Give the connection URL inline or from an existing Secret. For example, with a
+[CloudNativePG](https://cloudnative-pg.io) cluster named `kan-db`, whose `kan-db-app` Secret holds the URL in
+the `uri` key:
+
+```yaml
+kan:
+  database:
+    existingSecret:
+      name: kan-db-app
+      key: uri
+```
+
+Add `?sslmode=require` to the URL to connect over TLS.
+
+### Database Migrations
+
+By default the API runs the database migrations when it starts (`RUN_MIGRATIONS=true`), and its startup probe
+allows up to 10 minutes for them. The API Deployment rolls out one pod at a time, so only one pod applies them.
+
+To run the migrations yourself instead, disable `api.runMigrations` and run them before every upgrade, for
+example with the upstream `ghcr.io/kanbn/kan-migrate` image in `initContainers`. Init containers run in the pods
+of both Deployments.
+
+### Secrets
+
+Every credential can be set inline, in which case the chart stores it in a Secret, or read from an existing
+Secret with `existingSecret.name` and the matching key(s):
+
+| Values                 | Variables                                  |
+| ---------------------- | ------------------------------------------ |
+| `kan.auth`             | `BETTER_AUTH_SECRET`                       |
+| `kan.database`         | `POSTGRES_URL`                             |
+| `kan.redis`            | `REDIS_URL`                                |
+| `kan.adminApiKey`      | `KAN_ADMIN_API_KEY`                        |
+| `kan.oidc`             | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`     |
+| `kan.providers.<name>` | `<NAME>_CLIENT_ID`, `<NAME>_CLIENT_SECRET` |
+| `kan.email.smtp`       | `SMTP_USER`, `SMTP_PASSWORD`               |
+| `kan.storage`          | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` |
+| `kan.trello`           | `TRELLO_APP_API_KEY`                       |
+
+The default keys match the variable names, so one Secret can hold every credential:
+
+```yaml
+kan:
+  auth:
+    existingSecret:
+      name: kan-secrets
+  database:
+    existingSecret:
+      name: kan-secrets
+  email:
+    smtp:
+      existingSecret:
+        name: kan-secrets
+```
+
+### Exposing Kan
+
+Expose the web Service with an Ingress (`ingress.enabled`) or a Gateway API HTTPRoute (`httpRoute.enabled`), and
+set `kan.baseUrl` to the same public URL. Sign-in fails on any other URL.
+
+```yaml
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: gateway
+      namespace: network
+      sectionName: https
+  hostnames:
+    - kan.example.com
+
+kan:
+  baseUrl: https://kan.example.com
+  rateLimitIpHeader: x-real-ip
+```
+
+Set `kan.rateLimitIpHeader` to the header your proxy sets with the client IP; otherwise clients can spoof the
+`X-Forwarded-For` header to avoid rate limits.
+
+### Sign-In
+
+Email and password sign-in is enabled by default (`kan.auth.allowCredentials`). Anyone who can reach Kan can sign
+up until `kan.auth.disableSignUp` is enabled; invited users can still join afterwards.
+
+To sign in with an OpenID Connect provider such as Authentik, Authelia, Keycloak or Pocket ID, register
+`<baseUrl>/api/auth/callback/oidc` as the redirect URI:
+
+```yaml
+kan:
+  auth:
+    allowCredentials: false
+    disableSignUp: true
+  oidc:
+    discoveryUrl: https://auth.example.com/application/o/kan/.well-known/openid-configuration
+    existingSecret:
+      name: kan-oidc
+      clientIdKey: client-id
+      clientSecretKey: client-secret
+```
+
+The social providers under `kan.providers` (Apple, Discord, Dropbox, GitHub, GitLab, Google, Kick, LinkedIn,
+Microsoft, Reddit, Roblox, Spotify, TikTok, Twitch, Twitter, VK and Zoom) are enabled when both their client ID
+and secret are set. Their redirect URI is `<baseUrl>/api/auth/callback/<provider>`.
+
+### Email and Storage
+
+Email (invitations, sign-in codes, password resets) needs an SMTP server:
+
+```yaml
+kan:
+  email:
+    from: Kan <kan@example.com>
+    smtp:
+      host: smtp.example.com
+      port: 587
+      secure: false
+      existingSecret:
+        name: kan-smtp
+```
+
+Avatars and attachments need S3 or S3-compatible storage. For example, with MinIO:
+
+```yaml
+kan:
+  storage:
+    endpoint: https://minio.example.com
+    publicUrl: https://minio.example.com
+    forcePathStyle: true
+    avatarBucket: kan-avatars
+    attachmentsBucket: kan-attachments
+    existingSecret:
+      name: kan-s3
+```
+
+## Limitations
+
+- The chart does not deploy PostgreSQL or Redis.
+- The web container writes its runtime settings to `public/__ENV.js` when it starts, so its root filesystem
+  cannot be read-only.
+- With `api.runMigrations` enabled, a first install with more than one API replica starts several pods that apply
+  the migrations at the same time. The pods that fail restart and recover, but installing with one replica and
+  scaling up afterwards avoids it.
+- Kan's releases are all marked as pre-releases. When overriding `web.image.tag` or `api.image.tag`, use the same
+  version for both.
+
+{{ template "repo.reference" . }}

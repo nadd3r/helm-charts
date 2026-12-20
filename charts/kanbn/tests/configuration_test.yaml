@@ -1,0 +1,155 @@
+suite: configuration
+templates:
+  - templates/configmap.yaml
+  - templates/secret.yaml
+  - templates/deployment-web.yaml
+release:
+  name: test
+set:
+  kan.baseUrl: https://kan.example.com
+  kan.auth.secret: test-secret-0123456789abcdef0123456789
+  kan.database.url: postgresql://kan:password@postgres:5432/kan
+tests:
+  - it: puts settings in the ConfigMap and skips empty values
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data.NEXT_PUBLIC_BASE_URL
+          value: https://kan.example.com
+      - equal:
+          path: data.NEXT_PUBLIC_ALLOW_CREDENTIALS
+          value: "true"
+      - equal:
+          path: data.SMTP_PORT
+          value: "465"
+      - notExists:
+          path: data.LOG_LEVEL
+      - notExists:
+          path: data.BETTER_AUTH_COOKIE_PREFIX
+      - notExists:
+          path: data.POSTGRES_URL
+
+  - it: puts inline credentials in the Secret
+    template: templates/secret.yaml
+    set:
+      kan.redis.url: redis://default:password@redis:6379
+    asserts:
+      - equal:
+          path: data.BETTER_AUTH_SECRET
+          value: dGVzdC1zZWNyZXQtMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODk=
+      - equal:
+          path: data.POSTGRES_URL
+          value: cG9zdGdyZXNxbDovL2thbjpwYXNzd29yZEBwb3N0Z3Jlczo1NDMyL2thbg==
+      - equal:
+          path: data.REDIS_URL
+          value: cmVkaXM6Ly9kZWZhdWx0OnBhc3N3b3JkQHJlZGlzOjYzNzk=
+
+  - it: joins lists and prints large numbers without an exponent
+    template: templates/configmap.yaml
+    set:
+      kan.auth.trustedOrigins:
+        - https://a.example.com
+        - https://b.example.com
+      kan.auth.allowedDomains:
+        - example.com
+      kan.storage.avatarUploadLimit: 5242880
+    asserts:
+      - equal:
+          path: data.BETTER_AUTH_TRUSTED_ORIGINS
+          value: https://a.example.com,https://b.example.com
+      - equal:
+          path: data.BETTER_AUTH_ALLOWED_DOMAINS
+          value: example.com
+      - equal:
+          path: data.S3_AVATAR_UPLOAD_LIMIT
+          value: "5242880"
+
+  - it: configures a social provider inline
+    templates:
+      - templates/configmap.yaml
+      - templates/secret.yaml
+    set:
+      kan.providers.gitlab.clientId: gitlab-id
+      kan.providers.gitlab.clientSecret: gitlab-secret
+      kan.providers.gitlab.issuer: https://gitlab.example.com
+    asserts:
+      - equal:
+          path: data.GITLAB_CLIENT_ID
+          value: gitlab-id
+        template: templates/configmap.yaml
+      - equal:
+          path: data.GITLAB_ISSUER
+          value: https://gitlab.example.com
+        template: templates/configmap.yaml
+      - equal:
+          path: data.GITLAB_CLIENT_SECRET
+          value: Z2l0bGFiLXNlY3JldA==
+        template: templates/secret.yaml
+
+  - it: reads a social provider from an existing Secret
+    templates:
+      - templates/configmap.yaml
+      - templates/deployment-web.yaml
+    set:
+      kan.providers.google.existingSecret.name: kan-google
+    asserts:
+      - notExists:
+          path: data.GOOGLE_CLIENT_ID
+        template: templates/configmap.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_CLIENT_ID
+            valueFrom:
+              secretKeyRef:
+                name: kan-google
+                key: GOOGLE_CLIENT_ID
+        template: templates/deployment-web.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: kan-google
+                key: GOOGLE_CLIENT_SECRET
+        template: templates/deployment-web.yaml
+
+  - it: configures OIDC, SMTP and S3
+    templates:
+      - templates/configmap.yaml
+      - templates/secret.yaml
+    set:
+      kan.oidc.discoveryUrl: https://auth.example.com/.well-known/openid-configuration
+      kan.oidc.clientId: kan
+      kan.oidc.clientSecret: oidc-secret
+      kan.email.from: Kan <kan@example.com>
+      kan.email.smtp.host: smtp.example.com
+      kan.email.smtp.port: 587
+      kan.email.smtp.secure: false
+      kan.email.smtp.password: smtp-password
+      kan.storage.endpoint: https://minio.example.com
+      kan.storage.forcePathStyle: true
+      kan.storage.accessKeyId: access
+      kan.storage.secretAccessKey: secret
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            OIDC_DISCOVERY_URL: https://auth.example.com/.well-known/openid-configuration
+            OIDC_CLIENT_ID: kan
+            EMAIL_FROM: Kan <kan@example.com>
+            SMTP_HOST: smtp.example.com
+            SMTP_PORT: "587"
+            SMTP_SECURE: "false"
+            S3_ENDPOINT: https://minio.example.com
+            S3_FORCE_PATH_STYLE: "true"
+        template: templates/configmap.yaml
+      - isSubset:
+          path: data
+          content:
+            OIDC_CLIENT_SECRET: b2lkYy1zZWNyZXQ=
+            SMTP_PASSWORD: c210cC1wYXNzd29yZA==
+            S3_ACCESS_KEY_ID: YWNjZXNz
+            S3_SECRET_ACCESS_KEY: c2VjcmV0
+        template: templates/secret.yaml

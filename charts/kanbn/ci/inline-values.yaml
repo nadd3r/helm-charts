@@ -1,0 +1,14 @@
+kan:
+  baseUrl: https://kan.example.com
+  auth:
+    secret: ci-secret-0123456789abcdef0123456789
+  database:
+    url: postgresql://kan:password@postgres:5432/kan
+  email:
+    from: Kan <kan@example.com>
+    smtp:
+      host: smtp.example.com
+      user: kan
+      password: password
+ingress:
+  enabled: true
