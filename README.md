@@ -42,6 +42,7 @@ cosign verify ghcr.io/nadd3r/helm-charts/<chart>:<version> \
 | [cloudflare-tunnel](charts/cloudflare-tunnel) | Connects cluster services to Cloudflare through a Cloudflare Tunnel.   |
 | [eso-configs](charts/eso-configs)             | Stores, ExternalSecrets and Secrets for the External Secrets Operator. |
 | [external-services](charts/external-services) | Operator that exposes servers outside the cluster, with health checks. |
+| [kanbn](charts/kanbn)                         | Kan, an open-source project management tool and Trello alternative.    |
 | [sillytavern](charts/sillytavern)             | SillyTavern, a local interface for text generation LLMs.               |
 
 Each chart's README lists its prerequisites, configuration examples, upgrade notes and every value.
