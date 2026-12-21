@@ -1,0 +1,13 @@
+# Artifact Hub repository metadata for the kanbn chart.
+# Artifact Hub reads it from oci://ghcr.io/nadd3r/helm-charts/kanbn:artifacthub.io
+# https://artifacthub.io/docs/topics/repositories/helm-charts/
+
+# The repository ID from the kanbn repository card in the Artifact Hub control panel.
+# Artifact Hub marks the repository as a Verified Publisher when this ID matches.
+repositoryID: "4a3ba3a6-c973-40ca-89ad-6b9a73a9147a"
+
+# Lets the listed users claim ownership of the repository. The email must match
+# the one the user signs in to Artifact Hub with.
+owners:
+  - name: David Nader
+    email: "sudo.nader@protonmail.com"

@@ -1,0 +1,56 @@
+name: Push Artifact Hub Metadata
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".artifacthub/**"
+  # Pushes every chart's metadata file, for example after a chart is registered
+  # on Artifact Hub or if an artifacthub.io tag was deleted.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  push:
+    name: Push repository metadata
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push the artifacthub.io tag to ghcr.io
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # Full history is required to diff against the previous commit on main.
+          fetch-depth: 0
+
+      - name: Set up ORAS
+        uses: oras-project/setup-oras@v1
+
+      - name: Set registry coordinates
+        id: coords
+        run: |
+          OWNER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          REPO="$(echo '${{ github.event.repository.name }}' | tr '[:upper:]' '[:lower:]')"
+          echo "oci_repo=ghcr.io/${OWNER}/${REPO}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | oras login ghcr.io \
+            --username "${{ github.actor }}" \
+            --password-stdin
+
+      - name: Push changed metadata files
+        env:
+          OCI_REPO: ${{ steps.coords.outputs.oci_repo }}
+          # Empty on workflow_dispatch, so every chart's metadata is pushed.
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          AFTER: ${{ github.sha }}
+        run: .github/scripts/push-artifacthub-metadata.sh "$OCI_REPO" "$BEFORE" "$AFTER"
