@@ -1,0 +1,49 @@
+suite: notes
+templates:
+  - templates/NOTES.txt
+release:
+  name: test
+  namespace: test-ns
+set:
+  searxng.secretKey.value: test-secret
+tests:
+  - it: warns when no contact URL is set
+    asserts:
+      - matchRegexRaw:
+          pattern: "WARNING: searxng.contactUrl is not set"
+
+  - it: does not warn with a contact URL
+    set:
+      searxng.contactUrl: mailto:admin@example.com
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "contactUrl is not set"
+
+  - it: does not warn with a contact URL in the free-form settings
+    set:
+      searxng.settings.general.contact_url: mailto:admin@example.com
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "contactUrl is not set"
+
+  - it: warns when the limiter only trusts loopback behind a proxy
+    set:
+      searxng.valkey.url: valkey://valkey:6379/0
+      searxng.limiter.enabled: true
+      httpRoute.enabled: true
+    asserts:
+      - matchRegexRaw:
+          pattern: "only trusts the loopback addresses"
+
+  - it: does not warn when proxies are trusted
+    set:
+      searxng.valkey.url: valkey://valkey:6379/0
+      searxng.limiter.enabled: true
+      searxng.limiter.trustedProxies:
+        - 127.0.0.0/8
+        - ::1
+        - 10.0.0.0/8
+      httpRoute.enabled: true
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "only trusts the loopback addresses"

@@ -1,0 +1,200 @@
+suite: metrics
+templates:
+  - templates/service-metrics.yaml
+  - templates/servicemonitor.yaml
+  - templates/secret.yaml
+  - templates/NOTES.txt
+release:
+  name: test
+  namespace: test-ns
+set:
+  searxng.secretKey.value: test-secret
+tests:
+  - it: renders no metrics resources by default
+    templates:
+      - templates/service-metrics.yaml
+      - templates/servicemonitor.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: leaves the metrics password out of the Secret by default
+    template: templates/secret.yaml
+    asserts:
+      - notExists:
+          path: data.metrics-password
+      - notMatchRegex:
+          path: data["settings.yml"]
+          decodeBase64: true
+          pattern: open_metrics
+
+  - it: sets the metrics password in settings.yml and the Secret
+    template: templates/secret.yaml
+    set:
+      metrics.enabled: true
+      metrics.password: metrics-pass
+    asserts:
+      - equal:
+          path: data.metrics-password
+          value: bWV0cmljcy1wYXNz
+      - matchRegex:
+          path: data["settings.yml"]
+          decodeBase64: true
+          pattern: "open_metrics: metrics-pass"
+
+  - it: generates a metrics password when none is set
+    template: templates/secret.yaml
+    set:
+      metrics.enabled: true
+    asserts:
+      - matchRegex:
+          path: data.metrics-password
+          decodeBase64: true
+          pattern: ^[a-zA-Z0-9]{32}$
+
+  - it: keeps the generated metrics password from the existing Secret
+    template: templates/secret.yaml
+    set:
+      metrics.enabled: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: test-searxng-secrets
+            namespace: test-ns
+          data:
+            metrics-password: c3RvcmVkLXBhc3M=
+    asserts:
+      - equal:
+          path: data.metrics-password
+          value: c3RvcmVkLXBhc3M=
+      - matchRegex:
+          path: data["settings.yml"]
+          decodeBase64: true
+          pattern: "open_metrics: stored-pass"
+
+  - it: renders the metrics Service when enabled
+    template: templates/service-metrics.yaml
+    set:
+      metrics.enabled: true
+      metrics.service.enabled: true
+    asserts:
+      - equal:
+          path: spec.ports[0]
+          value:
+            name: metrics
+            port: 8080
+            targetPort: http
+            protocol: TCP
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: metrics
+
+  - it: the ServiceMonitor also creates the Service and uses basic auth
+    templates:
+      - templates/service-metrics.yaml
+      - templates/servicemonitor.yaml
+    set:
+      metrics.enabled: true
+      metrics.serviceMonitor.enabled: true
+      metrics.serviceMonitor.labels:
+        release: prometheus
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: metrics
+        template: templates/servicemonitor.yaml
+      - equal:
+          path: metadata.labels.release
+          value: prometheus
+        template: templates/servicemonitor.yaml
+      - equal:
+          path: spec.endpoints[0].basicAuth
+          value:
+            username:
+              name: test-searxng-secrets
+              key: metrics-username
+            password:
+              name: test-searxng-secrets
+              key: metrics-password
+        template: templates/servicemonitor.yaml
+
+  - it: explains where to find a generated password
+    template: templates/NOTES.txt
+    set:
+      metrics.enabled: true
+    asserts:
+      - matchRegexRaw:
+          pattern: "get secret test-searxng-secrets -o jsonpath='\\{.data.metrics-password\\}'"
+
+  - it: warns when an upgrade changes the metrics password
+    template: templates/NOTES.txt
+    release:
+      upgrade: true
+    set:
+      metrics.enabled: true
+      metrics.password: new-pass
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: test-searxng-secrets
+            namespace: test-ns
+          data:
+            metrics-password: b2xkLXBhc3M=
+    asserts:
+      - matchRegexRaw:
+          pattern: "WARNING: the metrics password changed in this upgrade"
+
+  - it: does not warn when an upgrade keeps the metrics password
+    template: templates/NOTES.txt
+    release:
+      upgrade: true
+    set:
+      metrics.enabled: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: test-searxng-secrets
+            namespace: test-ns
+          data:
+            metrics-password: b2xkLXBhc3M=
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "metrics password changed"
+      - notMatchRegexRaw:
+          pattern: "metrics were enabled in this upgrade"
+
+  - it: notes the new password when an upgrade enables metrics
+    template: templates/NOTES.txt
+    release:
+      upgrade: true
+    set:
+      metrics.enabled: true
+    asserts:
+      - matchRegexRaw:
+          pattern: "metrics were enabled in this upgrade"

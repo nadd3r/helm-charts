@@ -1,0 +1,386 @@
+# Default values for searxng.
+# Every value is documented in the chart README, grouped by section.
+
+# -- Override the chart name.
+# @section -- Common
+nameOverride: ""
+# -- Override the fully qualified app name.
+# @section -- Common
+fullnameOverride: ""
+# -- Labels added to every resource (templated).
+# @section -- Common
+commonLabels: {}
+# -- Annotations added to every resource (templated).
+# @section -- Common
+commonAnnotations: {}
+# -- Extra Kubernetes manifests to deploy alongside the chart (templated).
+# @section -- Common
+extraObjects: []
+#  - apiVersion: v1
+#    kind: ConfigMap
+#    metadata:
+#      name: example
+#    data:
+#      key: value
+
+# -- Number of replicas. SearXNG is stateless, so it can run several replicas. Enable the limiter with a shared
+# Valkey instance so rate limits apply across all of them.
+# @section -- Deployment
+replicaCount: 1
+# -- Deployment update strategy.
+# @section -- Deployment
+strategy: {}
+#  type: RollingUpdate
+#  rollingUpdate:
+#    maxUnavailable: 0
+#    maxSurge: 1
+# -- Annotations added to the Deployment (templated).
+# @section -- Deployment
+deploymentAnnotations: {}
+
+image:
+  # -- Image repository.
+  # @section -- Image
+  repository: ghcr.io/searxng/searxng
+  # -- Image tag. Defaults to the chart `appVersion`.
+  # @section -- Image
+  tag: ""
+  # -- Image pull policy.
+  # @section -- Image
+  pullPolicy: IfNotPresent
+# -- Secrets for pulling images from a private registry, e.g. `[{name: regcred}]`.
+# @section -- Image
+imagePullSecrets: []
+
+serviceAccount:
+  # -- Create a ServiceAccount.
+  # @section -- Service Account
+  create: false
+  # -- Automatically mount the ServiceAccount's API credentials. SearXNG does not use the Kubernetes API.
+  # @section -- Service Account
+  automount: false
+  # -- Annotations added to the ServiceAccount (templated).
+  # @section -- Service Account
+  annotations: {}
+  # -- ServiceAccount name. Generated from the fullname template when empty and `create` is true.
+  # @section -- Service Account
+  name: ""
+
+# -- Annotations added to the pod (templated).
+# @section -- Pod
+podAnnotations: {}
+# -- Labels added to the pod (templated).
+# @section -- Pod
+podLabels: {}
+# -- Pod security context. The image's `searxng` user and group are UID and GID 977.
+# @section -- Pod
+podSecurityContext:
+  runAsUser: 977
+  runAsGroup: 977
+  runAsNonRoot: true
+  fsGroup: 977
+  seccompProfile:
+    type: RuntimeDefault
+# -- Priority class for the pod.
+# @section -- Pod
+priorityClassName: ""
+# -- Pod DNS policy (templated).
+# @section -- Pod
+dnsPolicy: ""
+# -- Pod DNS config (templated).
+# @section -- Pod
+dnsConfig: {}
+# -- Extra init containers (templated).
+# @section -- Pod
+initContainers: []
+# -- Extra volumes added to the pod (templated).
+# @section -- Pod
+extraVolumes: []
+#  - name: ca-bundle
+#    configMap:
+#      name: ca-bundle
+
+# -- Container security context. The root filesystem is read-only: SearXNG writes only to `/tmp` and
+# `/var/cache/searxng`, which are `emptyDir` volumes.
+# @section -- Container
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+# -- Container resource requests and limits.
+# @section -- Container
+resources: {}
+#  requests:
+#    cpu: 100m
+#    memory: 256Mi
+#  limits:
+#    memory: 1Gi
+# -- Container liveness probe. `/healthz` is never rate limited.
+# @section -- Container
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 10
+  failureThreshold: 3
+# -- Container readiness probe.
+# @section -- Container
+readinessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 10
+  failureThreshold: 3
+# -- Container startup probe.
+# @section -- Container
+startupProbe: {}
+# -- Extra environment variables (templated).
+# @section -- Container
+extraEnv: []
+#  - name: SSL_CERT_FILE
+#    value: /etc/ssl/custom/ca-bundle.crt
+# -- Extra environment variable sources (templated).
+# @section -- Container
+extraEnvFrom: []
+# -- Extra volume mounts added to the container (templated).
+# @section -- Container
+extraVolumeMounts: []
+#  - name: ca-bundle
+#    mountPath: /etc/ssl/custom
+#    readOnly: true
+
+# -- Node labels for pod assignment.
+# @section -- Scheduling
+nodeSelector: {}
+# -- Tolerations for pod assignment.
+# @section -- Scheduling
+tolerations: []
+# -- Affinity rules for pod assignment (templated).
+# @section -- Scheduling
+affinity: {}
+# -- Topology spread constraints for the pod (templated).
+# @section -- Scheduling
+topologySpreadConstraints: []
+
+service:
+  # -- Service type.
+  # @section -- Networking
+  type: ClusterIP
+  # -- Service port. SearXNG listens on port 8080 inside the pod.
+  # @section -- Networking
+  port: 8080
+  # -- Annotations added to the Service (templated).
+  # @section -- Networking
+  annotations: {}
+
+ingress:
+  # -- Create an Ingress.
+  # @section -- Networking
+  enabled: false
+  # -- IngressClass name.
+  # @section -- Networking
+  className: ""
+  # -- Annotations added to the Ingress (templated).
+  # @section -- Networking
+  annotations: {}
+  #  cert-manager.io/cluster-issuer: letsencrypt
+  # -- Ingress hosts and paths.
+  # @section -- Networking
+  hosts:
+    - host: searxng.example.com
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+  # -- Ingress TLS configuration.
+  # @section -- Networking
+  tls: []
+  #  - secretName: searxng-tls
+  #    hosts:
+  #      - searxng.example.com
+
+# Requires the Gateway API CRDs and a Gateway controller (see https://gateway-api.sigs.k8s.io/guides/).
+httpRoute:
+  # -- Create a Gateway API HTTPRoute.
+  # @section -- Networking
+  enabled: false
+  # -- Annotations added to the HTTPRoute (templated).
+  # @section -- Networking
+  annotations: {}
+  # -- Gateways the HTTPRoute is attached to.
+  # @section -- Networking
+  parentRefs:
+    - name: gateway
+      sectionName: http
+      # namespace: default
+  # -- Hostnames matched by the HTTPRoute.
+  # @section -- Networking
+  hostnames:
+    - searxng.example.com
+  # -- HTTPRoute rules. Each rule is routed to the chart's Service.
+  # @section -- Networking
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+
+metrics:
+  # -- Serve Prometheus metrics on `/metrics`, protected by HTTP basic auth with `metrics.password`. Sets
+  # `general.open_metrics` in settings.yml.
+  # @section -- Metrics
+  enabled: false
+  # -- Password for `/metrics`; any username is accepted. When empty, the chart generates one and keeps it across
+  # upgrades. It is stored in the chart's Secret under the `metrics-password` key.
+  # @section -- Metrics
+  password: ""
+  service:
+    # -- Create a Service for the metrics endpoint. Always created when `metrics.serviceMonitor.enabled` is true.
+    # @section -- Metrics
+    enabled: false
+    # -- Metrics Service type.
+    # @section -- Metrics
+    type: ClusterIP
+    # -- Metrics Service port.
+    # @section -- Metrics
+    port: 8080
+    # -- Annotations added to the metrics Service (templated).
+    # @section -- Metrics
+    annotations: {}
+  serviceMonitor:
+    # -- Create a Prometheus Operator ServiceMonitor. It reads the basic auth credentials from the chart's Secret.
+    # @section -- Metrics
+    enabled: false
+    # -- Namespace for the ServiceMonitor. Defaults to the release namespace.
+    # @section -- Metrics
+    namespace: ""
+    # -- Extra labels, e.g. to match your Prometheus `serviceMonitorSelector`.
+    # @section -- Metrics
+    labels: {}
+    # -- Annotations added to the ServiceMonitor (templated).
+    # @section -- Metrics
+    annotations: {}
+    # -- Scrape interval.
+    # @section -- Metrics
+    interval: 30s
+    # -- Scrape timeout.
+    # @section -- Metrics
+    scrapeTimeout: 10s
+    # -- Relabelings applied before scraping.
+    # @section -- Metrics
+    relabelings: []
+    # -- Relabelings applied to scraped samples.
+    # @section -- Metrics
+    metricRelabelings: []
+
+# SearXNG configuration. The chart renders settings.yml (in a Secret), limiter.toml and favicons.toml (in a
+# ConfigMap) and mounts them in /etc/searxng. See https://docs.searxng.org/admin/settings/
+searxng:
+  # -- Name of the instance, shown in the page title and header (`general.instance_name`).
+  # @section -- SearXNG
+  instanceName: SearXNG
+  # -- Public URL of the instance, e.g. `https://searxng.example.com/` (`server.base_url`). Used to build
+  # absolute links, such as the OpenSearch description. Empty lets SearXNG use the request URL.
+  # @section -- SearXNG
+  baseUrl: ""
+  # -- Contact address of the instance's administrator (`general.contact_url`), e.g. `mailto:admin@example.com` or
+  # `https://example.com/contact`. The Wikipedia, Wikidata and OpenStreetMap engines are disabled without it, to
+  # comply with the Wikimedia and OSM API policies.
+  # @section -- SearXNG
+  contactUrl: ""
+  secretKey:
+    # -- Secret key used to sign cookies and image proxy URLs (`SEARXNG_SECRET`). Required unless
+    # `existingSecret.name` is set. Generate one with `openssl rand -hex 32`.
+    # @section -- SearXNG
+    value: ""
+    existingSecret:
+      # -- Use an existing Secret for the secret key instead of `secretKey.value`.
+      # @section -- SearXNG
+      name: ""
+      # -- Key in the existing Secret holding the secret key.
+      # @section -- SearXNG
+      key: SEARXNG_SECRET
+  valkey:
+    # -- URL of an external Valkey or Redis instance (`SEARXNG_VALKEY_URL`), e.g.
+    # `valkey://:password@valkey.database.svc:6379/0`. Required by `limiter.enabled` and `publicInstance`.
+    # Supported schemes: `valkey://`, `valkeys://` (TLS), `redis://`, `rediss://` (TLS) and `unix://`.
+    # @section -- SearXNG
+    url: ""
+    existingSecret:
+      # -- Use an existing Secret for the Valkey URL instead of `valkey.url`.
+      # @section -- SearXNG
+      name: ""
+      # -- Key in the existing Secret holding the Valkey URL.
+      # @section -- SearXNG
+      key: SEARXNG_VALKEY_URL
+  limiter:
+    # -- Enable the limiter, which blocks bots and rate limits clients (`server.limiter`). Requires Valkey.
+    # @section -- SearXNG
+    enabled: false
+    # -- Proxies trusted to set the `X-Forwarded-For` and `X-Real-IP` headers (`botdetection.trusted_proxies` in
+    # limiter.toml). Add the addresses of your Ingress controller or Gateway, otherwise every client appears to
+    # come from the proxy and shares one rate limit. Replaces the default list, so keep the loopback entries.
+    # @section -- SearXNG
+    trustedProxies:
+      - 127.0.0.0/8
+      - ::1
+    # -- Extra limiter.toml settings, merged over the chart's. `trustedProxies` always sets
+    # `botdetection.trusted_proxies`. See https://docs.searxng.org/admin/searx.limiter.html
+    # @section -- SearXNG
+    config: {}
+    #  botdetection:
+    #    ip_limit:
+    #      link_token: true
+    #    ip_lists:
+    #      pass_ip:
+    #        - 192.168.0.0/16
+  # -- Run as a public instance (`server.public_instance`): enables the limiter's `link_token` method and the
+  # image proxy. Requires Valkey.
+  # @section -- SearXNG
+  publicInstance: false
+  # -- Proxy result images through SearXNG so the user's browser never contacts the image hosts
+  # (`server.image_proxy`). Uses more bandwidth and memory.
+  # @section -- SearXNG
+  imageProxy: false
+  favicons:
+    # -- Favicon resolver used to show site icons next to results (`search.favicon_resolver`): `duckduckgo`,
+    # `allesedv`, `google`, `kagi` or `yandex`. Empty disables favicons.
+    # @section -- SearXNG
+    resolver: ""
+    # -- Extra favicons.toml settings, merged over the chart's. The chart stores the favicon cache in
+    # `/var/cache/searxng/faviconcache.db`. See https://docs.searxng.org/admin/searx.favicons.html
+    # @section -- SearXNG
+    config: {}
+    #  favicons:
+    #    cache:
+    #      LIMIT_TOTAL_BYTES: 104857600
+    #    proxy:
+    #      max_age: 5184000
+  cache:
+    # -- Size limit of the `emptyDir` mounted in `/var/cache/searxng`, which holds the favicon cache. Empty means
+    # no limit. The cache is rebuilt when the pod is replaced.
+    # @section -- SearXNG
+    sizeLimit: ""
+  # -- Extra settings.yml settings, merged over SearXNG's defaults with `use_default_settings: true`. The values
+  # above always take precedence over the same settings here. Engines are merged by `name`. Stored in a Secret,
+  # so it can hold engine API keys. See https://docs.searxng.org/admin/settings/
+  # @section -- SearXNG
+  settings: {}
+  #  search:
+  #    safe_search: 1
+  #    autocomplete: duckduckgo
+  #    formats:
+  #      - html
+  #      - json
+  #  ui:
+  #    default_theme: simple
+  #    query_in_title: true
+  #  use_default_settings:
+  #    engines:
+  #      remove:
+  #        - wikidata
+  #  engines:
+  #    - name: bing
+  #      disabled: false

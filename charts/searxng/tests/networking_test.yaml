@@ -1,0 +1,78 @@
+suite: networking
+templates:
+  - templates/service.yaml
+  - templates/ingress.yaml
+  - templates/httproute.yaml
+release:
+  name: test
+set:
+  searxng.secretKey.value: test-secret
+tests:
+  - it: renders only the Service by default
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/service.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/ingress.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/httproute.yaml
+
+  - it: sets the Service type and port
+    template: templates/service.yaml
+    set:
+      service.type: LoadBalancer
+      service.port: 80
+    asserts:
+      - equal:
+          path: spec.type
+          value: LoadBalancer
+      - equal:
+          path: spec.ports[0]
+          value:
+            name: http
+            port: 80
+            targetPort: http
+            protocol: TCP
+
+  - it: routes the Ingress to the Service
+    template: templates/ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.className: nginx
+      ingress.tls:
+        - secretName: tls
+          hosts:
+            - searxng.example.com
+    asserts:
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+      - equal:
+          path: spec.rules[0].host
+          value: searxng.example.com
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service
+          value:
+            name: test-searxng
+            port:
+              name: http
+      - equal:
+          path: spec.tls[0].secretName
+          value: tls
+
+  - it: routes the HTTPRoute to the Service
+    template: templates/httproute.yaml
+    set:
+      httpRoute.enabled: true
+    asserts:
+      - equal:
+          path: spec.hostnames[0]
+          value: searxng.example.com
+      - equal:
+          path: spec.rules[0].backendRefs[0]
+          value:
+            name: test-searxng
+            port: 8080

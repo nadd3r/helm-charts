@@ -1,0 +1,57 @@
+{{- $sx := .Values.searxng }}
+
+{{- /* Secret key validation: SearXNG exits when the secret key is missing or left at the default */}}
+{{- if not $sx.secretKey.existingSecret.name }}
+  {{- if empty $sx.secretKey.value }}
+    {{- fail "No secret key is set. You must supply searxng.secretKey.value or searxng.secretKey.existingSecret.name. Generate one with `openssl rand -hex 32`." }}
+  {{- end }}
+  {{- if eq (toString $sx.secretKey.value) "ultrasecretkey" }}
+    {{- fail "searxng.secretKey.value must not be `ultrasecretkey`, SearXNG refuses to start with it. Generate one with `openssl rand -hex 32`." }}
+  {{- end }}
+{{- end }}
+
+{{- /* Valkey validation: the limiter and public instance mode need an external Valkey instance */}}
+{{- if and $sx.valkey.url (not $sx.valkey.existingSecret.name) (not (regexMatch "^(valkeys?|rediss?|unix)://" $sx.valkey.url)) }}
+  {{- fail "searxng.valkey.url must be a Valkey URL starting with valkey://, valkeys://, redis://, rediss:// or unix://." }}
+{{- end }}
+{{- if and $sx.limiter.enabled (not (include "searxng.valkeyEnabled" .)) }}
+  {{- fail "searxng.limiter.enabled requires Valkey. You must supply searxng.valkey.url or searxng.valkey.existingSecret.name." }}
+{{- end }}
+{{- if and $sx.publicInstance (not (include "searxng.valkeyEnabled" .)) }}
+  {{- fail "searxng.publicInstance requires Valkey. You must supply searxng.valkey.url or searxng.valkey.existingSecret.name." }}
+{{- end }}
+{{- if empty $sx.limiter.trustedProxies }}
+  {{- fail "searxng.limiter.trustedProxies must not be empty. Keep at least the loopback entries 127.0.0.0/8 and ::1." }}
+{{- end }}
+
+{{- /* Settings validation */}}
+{{- if and $sx.baseUrl (not (regexMatch "^https?://" $sx.baseUrl)) }}
+  {{- fail (printf "searxng.baseUrl must start with http:// or https://, got `%s`." $sx.baseUrl) }}
+{{- end }}
+{{- if and $sx.contactUrl (not (regexMatch "^(mailto:|https?://)" $sx.contactUrl)) }}
+  {{- fail (printf "searxng.contactUrl must start with mailto:, http:// or https://, got `%s`." $sx.contactUrl) }}
+{{- end }}
+{{- if not (kindIs "map" $sx.settings) }}
+  {{- fail "searxng.settings must be a map of settings.yml settings." }}
+{{- end }}
+{{- if not (kindIs "map" $sx.limiter.config) }}
+  {{- fail "searxng.limiter.config must be a map of limiter.toml settings." }}
+{{- end }}
+{{- if not (kindIs "map" $sx.favicons.config) }}
+  {{- fail "searxng.favicons.config must be a map of favicons.toml settings." }}
+{{- end }}
+
+{{- /* Metrics validation: SearXNG only serves /metrics with a password, which metrics.enabled sets */}}
+{{- if and (include "searxng.metricsServiceEnabled" .) (not .Values.metrics.enabled) }}
+  {{- fail "metrics.service.enabled and metrics.serviceMonitor.enabled require metrics.enabled." }}
+{{- end }}
+
+{{- /* Networking validation */}}
+{{- if and .Values.httpRoute.enabled (empty .Values.httpRoute.parentRefs) }}
+  {{- fail "httpRoute.enabled requires at least one entry in httpRoute.parentRefs." }}
+{{- end }}
+
+{{- /* extraObjects validation */}}
+{{- if not (kindIs "slice" .Values.extraObjects) }}
+  {{- fail "extraObjects must be a list of Kubernetes manifests." }}
+{{- end }}

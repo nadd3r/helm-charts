@@ -1,0 +1,141 @@
+suite: configuration
+templates:
+  - templates/secret.yaml
+  - templates/configmap.yaml
+release:
+  name: test
+set:
+  searxng.secretKey.value: test-secret
+tests:
+  - it: renders a minimal settings.yml over SearXNG's defaults
+    template: templates/secret.yaml
+    asserts:
+      - equal:
+          path: data["settings.yml"]
+          decodeBase64: true
+          value: |-
+            general:
+              instance_name: SearXNG
+            server:
+              image_proxy: false
+              limiter: false
+              public_instance: false
+            use_default_settings: true
+
+  - it: sets the named settings
+    template: templates/secret.yaml
+    set:
+      searxng.instanceName: My Search
+      searxng.contactUrl: mailto:admin@example.com
+      searxng.baseUrl: https://search.example.com/
+      searxng.valkey.url: valkey://valkey:6379/0
+      searxng.limiter.enabled: true
+      searxng.publicInstance: true
+      searxng.imageProxy: true
+      searxng.favicons.resolver: duckduckgo
+    asserts:
+      - equal:
+          path: data["settings.yml"]
+          decodeBase64: true
+          value: |-
+            general:
+              contact_url: mailto:admin@example.com
+              instance_name: My Search
+            search:
+              favicon_resolver: duckduckgo
+            server:
+              base_url: https://search.example.com/
+              image_proxy: true
+              limiter: true
+              public_instance: true
+            use_default_settings: true
+
+  - it: merges the free-form settings, with the named settings taking precedence
+    template: templates/secret.yaml
+    set:
+      searxng.settings:
+        general:
+          contact_url: mailto:admin@example.com
+          instance_name: ignored
+        server:
+          limiter: true
+          method: POST
+        use_default_settings:
+          engines:
+            remove:
+              - google
+        engines:
+          - name: bing
+            disabled: false
+    asserts:
+      - equal:
+          path: data["settings.yml"]
+          decodeBase64: true
+          value: |-
+            engines:
+            - disabled: false
+              name: bing
+            general:
+              contact_url: mailto:admin@example.com
+              instance_name: SearXNG
+            server:
+              image_proxy: false
+              limiter: false
+              method: POST
+              public_instance: false
+            use_default_settings:
+              engines:
+                remove:
+                - google
+
+  - it: renders limiter.toml with the trusted proxies
+    template: templates/configmap.yaml
+    set:
+      searxng.limiter.trustedProxies:
+        - 127.0.0.0/8
+        - ::1
+        - 10.0.0.0/8
+      searxng.limiter.config:
+        botdetection:
+          trusted_proxies:
+            - ignored
+          ip_limit:
+            link_token: true
+    asserts:
+      - equal:
+          path: data["limiter.toml"]
+          value: |
+            [botdetection]
+              trusted_proxies = ["127.0.0.0/8", "::1", "10.0.0.0/8"]
+              [botdetection.ip_limit]
+                link_token = true
+
+  - it: keeps the favicon cache in the cache volume
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data["favicons.toml"]
+          value: |
+            [favicons]
+              cfg_schema = 1
+              [favicons.cache]
+                db_url = "/var/cache/searxng/faviconcache.db"
+
+  - it: merges the free-form favicons settings
+    template: templates/configmap.yaml
+    set:
+      searxng.favicons.config:
+        favicons:
+          cfg_schema: 2
+          cache:
+            LIMIT_TOTAL_BYTES: 104857600
+    asserts:
+      - matchRegex:
+          path: data["favicons.toml"]
+          pattern: cfg_schema = 1
+      - matchRegex:
+          path: data["favicons.toml"]
+          pattern: LIMIT_TOTAL_BYTES = 104857600
+      - matchRegex:
+          path: data["favicons.toml"]
+          pattern: db_url = "/var/cache/searxng/faviconcache.db"

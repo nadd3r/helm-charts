@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "searxng.configMapName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "searxng.labels" . | nindent 4 }}
+  {{- with (include "searxng.annotations" (dict "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+data:
+  limiter.toml: |
+    {{- include "searxng.limiterToml" . | trim | nindent 4 }}
+  favicons.toml: |
+    {{- include "searxng.faviconsToml" . | trim | nindent 4 }}

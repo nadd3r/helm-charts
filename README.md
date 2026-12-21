@@ -43,6 +43,7 @@ cosign verify ghcr.io/nadd3r/helm-charts/<chart>:<version> \
 | [eso-configs](charts/eso-configs)             | Stores, ExternalSecrets and Secrets for the External Secrets Operator. |
 | [external-services](charts/external-services) | Operator that exposes servers outside the cluster, with health checks. |
 | [kanbn](charts/kanbn)                         | Kan, an open-source project management tool and Trello alternative.    |
+| [searxng](charts/searxng)                     | SearXNG, a privacy-respecting metasearch engine.                       |
 | [sillytavern](charts/sillytavern)             | SillyTavern, a local interface for text generation LLMs.               |
 
 Each chart's README lists its prerequisites, configuration examples, upgrade notes and every value.

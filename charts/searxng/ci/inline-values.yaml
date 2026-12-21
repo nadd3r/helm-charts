@@ -1,0 +1,7 @@
+searxng:
+  baseUrl: https://searxng.example.com/
+  contactUrl: mailto:admin@example.com
+  secretKey:
+    value: ci-secret-0123456789abcdef0123456789
+ingress:
+  enabled: true
