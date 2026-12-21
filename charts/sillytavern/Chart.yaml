@@ -2,7 +2,7 @@ apiVersion: v2
 name: sillytavern
 description: A local interface for text generation LLMs.
 type: application
-version: 0.3.0
+version: 0.3.1
 appVersion: "1.19.0"
 home: https://sillytavern.app
 icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/sillytavern.png

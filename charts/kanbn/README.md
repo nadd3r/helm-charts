@@ -2,7 +2,7 @@
 
 <img src="https://raw.githubusercontent.com/kanbn/kan/main/apps/web/public/icon-512.png" align="right" width="92" alt="Kan logo">
 
-![Version: 0.1.0](https://img.shields.io/badge/Version-0.1.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.9.0](https://img.shields.io/badge/AppVersion-0.9.0-informational?style=flat-square)
+![Version: 0.1.4](https://img.shields.io/badge/Version-0.1.4-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.9.0](https://img.shields.io/badge/AppVersion-0.9.0-informational?style=flat-square)
 
 Kan, an open-source project management tool and Trello alternative.
 
@@ -10,7 +10,7 @@ Kan, an open-source project management tool and Trello alternative.
 
 > [!NOTE]
 > This chart is not maintained by the upstream project. Report any issues with the chart
-> [here](https://github.com/nadd3r/helm-charts/issues/new?assignees=nadd3r&labels=bug&template=bug_report.yaml&name=kanbn&version=0.1.0).
+> [here](https://github.com/nadd3r/helm-charts/issues/new?assignees=nadd3r&labels=bug&template=bug_report.yaml&name=kanbn&version=0.1.4).
 
 ## Prerequisites
 
@@ -27,7 +27,7 @@ Charts are published as OCI artifacts to the GitHub Container Registry.
 To install the chart with the release name `kanbn`:
 
 ```console
-helm install kanbn oci://ghcr.io/nadd3r/helm-charts/kanbn --version 0.1.0 \
+helm install kanbn oci://ghcr.io/nadd3r/helm-charts/kanbn --version 0.1.4 \
   --set kan.baseUrl=https://kan.example.com \
   --set kan.auth.secret=$(openssl rand -base64 32) \
   --set kan.database.url=postgresql://<user>:<password>@<host>:5432/<database>
@@ -39,7 +39,7 @@ Every release is signed with [Cosign](https://docs.sigstore.dev/cosign/) keyless
 To verify the signature before installing:
 
 ```console
-cosign verify ghcr.io/nadd3r/helm-charts/kanbn:0.1.0 \
+cosign verify ghcr.io/nadd3r/helm-charts/kanbn:0.1.4 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity https://github.com/nadd3r/helm-charts/.github/workflows/release-charts.yaml@refs/heads/main
 ```
@@ -47,7 +47,7 @@ cosign verify ghcr.io/nadd3r/helm-charts/kanbn:0.1.0 \
 ## Upgrading the Chart
 
 ```console
-helm upgrade kanbn oci://ghcr.io/nadd3r/helm-charts/kanbn --version 0.1.0 -f values.yaml
+helm upgrade kanbn oci://ghcr.io/nadd3r/helm-charts/kanbn --version 0.1.4 -f values.yaml
 ```
 
 While the chart is below `1.0.0`, a minor version bump (`0.x.0`) may rename or move values. Read the notes below

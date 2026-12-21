@@ -230,9 +230,15 @@ to the chart's `artifacthub.io` tag when the file changes on `main`. Run the wor
 again. Files that still contain an `<ARTIFACTHUB_...>` placeholder are skipped. The metadata file is not part of the
 chart, so changing it doesn't need a version bump.
 
+Artifact Hub reads the metadata file only when it reprocesses the repository, and it reprocesses an OCI repository
+only when the chart's list of versions changes. The `artifacthub.io` tag is not a version, so pushing it alone changes
+nothing on Artifact Hub. A metadata change takes effect after the chart's next release.
+
 To list a new chart:
 
 1. Release the chart so its OCI repository exists.
 2. Add it on Artifact Hub as a Helm charts repository with the URL `oci://ghcr.io/nadd3r/helm-charts/<chart>`.
 3. Copy an existing `.artifacthub/<chart>/artifacthub-repo.yml` to the new chart's folder and set the
    `repositoryID` from the new repository's card in the Artifact Hub control panel.
+4. Merge the metadata file into `main`, then release the chart again with a version bump. Artifact Hub reads the
+   metadata file while it processes the new version and marks the repository as a Verified Publisher.
