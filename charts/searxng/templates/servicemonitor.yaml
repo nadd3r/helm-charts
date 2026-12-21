@@ -1,0 +1,50 @@
+{{- with .Values.metrics.serviceMonitor }}
+  {{- if .enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "searxng.fullname" $ }}
+  namespace: {{ default $.Release.Namespace .namespace }}
+  labels:
+    {{- include "searxng.labels" $ | nindent 4 }}
+    {{- with .labels }}
+      {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with (include "searxng.annotations" (dict "annotations" .annotations "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  namespaceSelector:
+    matchNames:
+      - {{ $.Release.Namespace }}
+  selector:
+    matchLabels:
+      {{- include "searxng.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: metrics
+  endpoints:
+    - port: metrics
+      path: /metrics
+      basicAuth:
+        username:
+          name: {{ include "searxng.secretName" $ }}
+          key: metrics-username
+        password:
+          name: {{ include "searxng.secretName" $ }}
+          key: metrics-password
+      {{- with .interval }}
+      interval: {{ . }}
+      {{- end }}
+      {{- with .scrapeTimeout }}
+      scrapeTimeout: {{ . }}
+      {{- end }}
+      {{- with .relabelings }}
+      relabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .metricRelabelings }}
+      metricRelabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- end }}
+{{- end }}

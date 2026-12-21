@@ -1,0 +1,128 @@
+suite: validation
+templates:
+  - templates/validate-features.yaml
+set:
+  searxng.secretKey.value: test-secret
+tests:
+  - it: passes with valid values
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires a secret key
+    set:
+      searxng.secretKey.value: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "No secret key is set"
+
+  - it: rejects the default secret key
+    set:
+      searxng.secretKey.value: ultrasecretkey
+    asserts:
+      - failedTemplate:
+          errorPattern: "must not be `ultrasecretkey`"
+
+  - it: accepts a secret key from an existing Secret
+    set:
+      searxng.secretKey.value: ""
+      searxng.secretKey.existingSecret.name: searxng-key
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires a Valkey URL
+    set:
+      searxng.valkey.url: valkey.example.com:6379
+    asserts:
+      - failedTemplate:
+          errorPattern: "searxng.valkey.url must be a Valkey URL"
+
+  - it: accepts Valkey and Redis URLs
+    set:
+      searxng.valkey.url: rediss://:password@redis.example.com:6380/1
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires Valkey for the limiter
+    set:
+      searxng.limiter.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "searxng.limiter.enabled requires Valkey"
+
+  - it: requires Valkey for a public instance
+    set:
+      searxng.publicInstance: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "searxng.publicInstance requires Valkey"
+
+  - it: accepts Valkey from an existing Secret for the limiter
+    set:
+      searxng.limiter.enabled: true
+      searxng.valkey.existingSecret.name: valkey
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires trusted proxies
+    set:
+      searxng.limiter.trustedProxies: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "searxng.limiter.trustedProxies must not be empty"
+
+  - it: requires an http or https base URL
+    set:
+      searxng.baseUrl: searxng.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "searxng.baseUrl must start with http"
+
+  - it: requires a mailto or http contact URL
+    set:
+      searxng.contactUrl: admin@example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "searxng.contactUrl must start with mailto:"
+
+  - it: requires the free-form settings to be a map
+    set:
+      searxng.settings: "general: {}"
+    asserts:
+      - failedTemplate:
+          errorPattern: "searxng.settings must be a map"
+
+  - it: requires the free-form limiter settings to be a map
+    set:
+      searxng.limiter.config: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "searxng.limiter.config must be a map"
+
+  - it: requires the free-form favicons settings to be a map
+    set:
+      searxng.favicons.config: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "searxng.favicons.config must be a map"
+
+  - it: requires metrics for the metrics Service
+    set:
+      metrics.serviceMonitor.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "require metrics.enabled"
+
+  - it: requires HTTPRoute parentRefs
+    set:
+      httpRoute.enabled: true
+      httpRoute.parentRefs: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "httpRoute.parentRefs"
+
+  - it: requires extraObjects to be a list
+    set:
+      extraObjects: {}
+    asserts:
+      - failedTemplate:
+          errorPattern: "extraObjects must be a list"

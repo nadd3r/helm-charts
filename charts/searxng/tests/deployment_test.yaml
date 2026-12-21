@@ -1,0 +1,223 @@
+suite: deployment
+templates:
+  - templates/deployment.yaml
+  - templates/configmap.yaml
+  - templates/secret.yaml
+release:
+  name: test
+set:
+  searxng.secretKey.value: test-secret
+tests:
+  - it: defaults the image tag to the chart appVersion
+    template: templates/deployment.yaml
+    chart:
+      appVersion: 2026.1.2-abcdef123
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/searxng/searxng:2026.1.2-abcdef123
+
+  - it: overrides the image tag
+    template: templates/deployment.yaml
+    set:
+      image.tag: 2026.12.1-0123456789
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/searxng/searxng:2026.12.1-0123456789
+
+  - it: runs as the searxng user with a read-only root filesystem by default
+    template: templates/deployment.yaml
+    asserts:
+      - isSubset:
+          path: spec.template.spec.securityContext
+          content:
+            runAsUser: 977
+            runAsGroup: 977
+            runAsNonRoot: true
+            fsGroup: 977
+      - isSubset:
+          path: spec.template.spec.containers[0].securityContext
+          content:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: probes /healthz on the http port
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports[0]
+          value:
+            name: http
+            containerPort: 8080
+            protocol: TCP
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value:
+            path: /healthz
+            port: http
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /healthz
+
+  - it: mounts the config files read-only and writable cache volumes
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: config
+            mountPath: /etc/searxng
+            readOnly: true
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: cache
+            mountPath: /var/cache/searxng
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+      - equal:
+          path: spec.template.spec.volumes[0].projected.sources
+          value:
+            - secret:
+                name: test-searxng-secrets
+                items:
+                  - key: settings.yml
+                    path: settings.yml
+            - configMap:
+                name: test-searxng-config
+                items:
+                  - key: limiter.toml
+                    path: limiter.toml
+                  - key: favicons.toml
+                    path: favicons.toml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: cache
+            emptyDir: {}
+
+  - it: limits the size of the cache volume
+    template: templates/deployment.yaml
+    set:
+      searxng.cache.sizeLimit: 512Mi
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: cache
+            emptyDir:
+              sizeLimit: 512Mi
+
+  - it: reads the secret key from the chart's Secret
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SEARXNG_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: test-searxng-secrets
+                key: SEARXNG_SECRET
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SEARXNG_VALKEY_URL
+          any: true
+
+  - it: reads the credentials from existing Secrets
+    template: templates/deployment.yaml
+    set:
+      searxng.secretKey.value: ""
+      searxng.secretKey.existingSecret.name: searxng-key
+      searxng.valkey.existingSecret.name: valkey
+      searxng.valkey.existingSecret.key: url
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SEARXNG_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: searxng-key
+                key: SEARXNG_SECRET
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SEARXNG_VALKEY_URL
+            valueFrom:
+              secretKeyRef:
+                name: valkey
+                key: url
+
+  - it: stores inline credentials in the chart's Secret
+    template: templates/secret.yaml
+    set:
+      searxng.valkey.url: valkey://valkey:6379/0
+    asserts:
+      - equal:
+          path: data.SEARXNG_SECRET
+          value: dGVzdC1zZWNyZXQ=
+      - equal:
+          path: data.SEARXNG_VALKEY_URL
+          value: dmFsa2V5Oi8vdmFsa2V5OjYzNzkvMA==
+
+  - it: leaves credentials from existing Secrets out of the chart's Secret
+    template: templates/secret.yaml
+    set:
+      searxng.secretKey.value: ""
+      searxng.secretKey.existingSecret.name: searxng-key
+      searxng.valkey.existingSecret.name: valkey
+    asserts:
+      - notExists:
+          path: data.SEARXNG_SECRET
+      - notExists:
+          path: data.SEARXNG_VALKEY_URL
+      - exists:
+          path: data["settings.yml"]
+
+  - it: restarts the pods when the configuration changes
+    template: templates/deployment.yaml
+    asserts:
+      - exists:
+          path: spec.template.metadata.annotations["checksum/config"]
+      - exists:
+          path: spec.template.metadata.annotations["checksum/secret"]
+
+  - it: adds extra environment variables, volumes and mounts
+    template: templates/deployment.yaml
+    set:
+      extraEnv:
+        - name: SSL_CERT_FILE
+          value: /etc/ssl/custom/ca.crt
+      extraVolumes:
+        - name: ca
+          configMap:
+            name: "{{ .Release.Name }}-ca"
+      extraVolumeMounts:
+        - name: ca
+          mountPath: /etc/ssl/custom
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SSL_CERT_FILE
+            value: /etc/ssl/custom/ca.crt
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: ca
+            configMap:
+              name: test-ca
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: ca
+            mountPath: /etc/ssl/custom

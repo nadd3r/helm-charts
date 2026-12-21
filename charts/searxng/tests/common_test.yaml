@@ -1,0 +1,73 @@
+suite: common values
+templates:
+  - templates/deployment.yaml
+  - templates/service.yaml
+  - templates/configmap.yaml
+  - templates/secret.yaml
+  - templates/extra-objects.yaml
+release:
+  name: test
+  namespace: test-ns
+set:
+  searxng.secretKey.value: test-secret
+tests:
+  - it: renders standard labels and the release namespace
+    templates:
+      - templates/deployment.yaml
+      - templates/service.yaml
+      - templates/configmap.yaml
+      - templates/secret.yaml
+    asserts:
+      - isSubset:
+          path: metadata.labels
+          content:
+            app.kubernetes.io/name: searxng
+            app.kubernetes.io/instance: test
+            app.kubernetes.io/managed-by: Helm
+      - equal:
+          path: metadata.namespace
+          value: test-ns
+
+  - it: applies fullnameOverride
+    templates:
+      - templates/deployment.yaml
+      - templates/configmap.yaml
+      - templates/secret.yaml
+    set:
+      fullnameOverride: custom
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: ^custom(-config|-secrets)?$
+
+  - it: adds commonLabels and commonAnnotations to every resource
+    templates:
+      - templates/deployment.yaml
+      - templates/service.yaml
+      - templates/configmap.yaml
+      - templates/secret.yaml
+    set:
+      commonLabels:
+        team: platform
+      commonAnnotations:
+        owner: "{{ .Release.Name }}"
+    asserts:
+      - equal:
+          path: metadata.labels.team
+          value: platform
+      - equal:
+          path: metadata.annotations.owner
+          value: test
+
+  - it: renders templated extraObjects
+    template: templates/extra-objects.yaml
+    set:
+      extraObjects:
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "{{ .Release.Name }}-extra"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-extra

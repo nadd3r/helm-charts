@@ -1,0 +1,51 @@
+{{- $fullname := include "searxng.fullname" . }}
+{{- $sx := .Values.searxng }}
+SearXNG is running in namespace {{ .Release.Namespace }}.
+
+Access it at:
+{{- if .Values.httpRoute.enabled }}
+{{- range .Values.httpRoute.hostnames }}
+  https://{{ tpl . $ }}
+{{- end }}
+{{- else if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ tpl .host $ }}
+{{- end }}
+{{- else }}
+
+  kubectl -n {{ .Release.Namespace }} port-forward service/{{ $fullname }} 8080:{{ .Values.service.port }}
+
+and open http://127.0.0.1:8080
+{{- end }}
+{{- if not (or $sx.contactUrl (dig "general" "contact_url" "" $sx.settings)) }}
+
+WARNING: searxng.contactUrl is not set. SearXNG disables the Wikipedia, Wikidata and OpenStreetMap engines
+without a contact address.
+{{- end }}
+{{- $defaultProxies := list "127.0.0.0/8" "::1" }}
+{{- $exposed := or .Values.ingress.enabled .Values.httpRoute.enabled }}
+{{- if and (or $sx.limiter.enabled $sx.publicInstance) $exposed (eq (toJson $sx.limiter.trustedProxies) (toJson $defaultProxies)) }}
+
+WARNING: the limiter is enabled but searxng.limiter.trustedProxies only trusts the loopback addresses. Add the
+addresses of your Ingress controller or Gateway, otherwise every client appears to come from the proxy and
+shares one rate limit.
+{{- end }}
+{{- if .Values.metrics.enabled }}
+{{- $stored := get (fromYaml (include "searxng.existingSecretData" .)) "metrics-password" }}
+{{- $password := include "searxng.metricsPassword" . }}
+
+Metrics are served on /metrics with HTTP basic auth (any username).
+{{- if not .Values.metrics.password }} The generated password is stored in the
+{{ include "searxng.secretName" . }} Secret:
+
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "searxng.secretName" . }} -o jsonpath='{.data.metrics-password}' | base64 -d
+{{- end }}
+{{- if and .Release.IsUpgrade (not (empty $stored)) (ne (b64dec $stored) $password) }}
+
+WARNING: the metrics password changed in this upgrade. Update the credentials of every scraper that is not
+configured by the chart's ServiceMonitor, or it will receive 401 errors.
+{{- else if and .Release.IsUpgrade (empty $stored) }}
+
+NOTE: metrics were enabled in this upgrade with a new password. Configure your scrapers with it.
+{{- end }}
+{{- end }}
