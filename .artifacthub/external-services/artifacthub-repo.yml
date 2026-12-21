@@ -1,0 +1,13 @@
+# Artifact Hub repository metadata for the external-services chart.
+# Artifact Hub reads it from oci://ghcr.io/nadd3r/helm-charts/external-services:artifacthub.io
+# https://artifacthub.io/docs/topics/repositories/helm-charts/
+
+# The repository ID from the external-services repository card in the Artifact Hub control panel.
+# Artifact Hub marks the repository as a Verified Publisher when this ID matches.
+repositoryID: "5ee8cdac-dbd8-4279-b6e2-5c539b9c75d4"
+
+# Lets the listed users claim ownership of the repository. The email must match
+# the one the user signs in to Artifact Hub with.
+owners:
+  - name: David Nader
+    email: "sudo.nader@protonmail.com"

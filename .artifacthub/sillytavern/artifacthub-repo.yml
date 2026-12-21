@@ -1,0 +1,13 @@
+# Artifact Hub repository metadata for the sillytavern chart.
+# Artifact Hub reads it from oci://ghcr.io/nadd3r/helm-charts/sillytavern:artifacthub.io
+# https://artifacthub.io/docs/topics/repositories/helm-charts/
+
+# The repository ID from the sillytavern repository card in the Artifact Hub control panel.
+# Artifact Hub marks the repository as a Verified Publisher when this ID matches.
+repositoryID: "c78162f0-b7ed-4881-91ab-1e851ccc3c78"
+
+# Lets the listed users claim ownership of the repository. The email must match
+# the one the user signs in to Artifact Hub with.
+owners:
+  - name: David Nader
+    email: "sudo.nader@protonmail.com"

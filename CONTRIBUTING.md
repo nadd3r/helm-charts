@@ -217,3 +217,22 @@ Every change to a chart needs a version bump, following [Semantic Versioning](ht
 - Minor (`0.2.0`): new features, or renamed/removed values while the chart is below `1.0.0`. Add a `### To 0.2.0`
   upgrade note to the chart's README.
 - Major (`1.0.0`): breaking changes once the chart is stable.
+
+### Artifact Hub
+
+Each chart is listed on [Artifact Hub](https://artifacthub.io) as its own repository, with the URL
+`oci://ghcr.io/nadd3r/helm-charts/<chart>`. Its repository metadata lives in
+`.artifacthub/<chart>/artifacthub-repo.yml`. The `repositoryID` marks the repository as a Verified Publisher, and
+`owners` lets the listed users claim it.
+
+The [Push Artifact Hub Metadata](.github/workflows/push-artifacthub-metadata.yaml) workflow pushes a metadata file
+to the chart's `artifacthub.io` tag when the file changes on `main`. Run the workflow manually to push every file
+again. Files that still contain an `<ARTIFACTHUB_...>` placeholder are skipped. The metadata file is not part of the
+chart, so changing it doesn't need a version bump.
+
+To list a new chart:
+
+1. Release the chart so its OCI repository exists.
+2. Add it on Artifact Hub as a Helm charts repository with the URL `oci://ghcr.io/nadd3r/helm-charts/<chart>`.
+3. Copy an existing `.artifacthub/<chart>/artifacthub-repo.yml` to the new chart's folder and set the
+   `repositoryID` from the new repository's card in the Artifact Hub control panel.
