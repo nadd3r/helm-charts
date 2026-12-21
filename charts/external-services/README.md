@@ -2,17 +2,17 @@
 
 <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/kubernetes.png" align="right" width="92" alt="Kubernetes logo">
 
-![Version: 0.7.0](https://img.shields.io/badge/Version-0.7.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: v0.0.7](https://img.shields.io/badge/AppVersion-v0.0.7-informational?style=flat-square)
+![Version: 0.7.1](https://img.shields.io/badge/Version-0.7.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: v0.0.7](https://img.shields.io/badge/AppVersion-v0.0.7-informational?style=flat-square)
 
 Operator and CRD for ExternalService resources - expose servers that live outside the cluster through a Service, LoadBalancer, Ingress or HTTPRoute, with per-backend health checks that mark failing backends unready.
 
 **Homepage:** <https://github.com/nadd3r/external-services-operator>
 
-The operator source code lives in the [external-services-operator](https://github.com/CHANGEME/external-services-operator)
+The operator source code lives in the [external-services-operator](https://github.com/nadd3r/external-services-operator)
 repository. This chart installs the operator, the `ExternalService` CRD, RBAC and optional Prometheus monitoring.
 
 > [!NOTE]
-> Report any issues with the chart [here](https://github.com/nadd3r/helm-charts/issues/new?assignees=nadd3r&labels=bug&template=bug_report.yaml&name=external-services&version=0.7.0).
+> Report any issues with the chart [here](https://github.com/nadd3r/helm-charts/issues/new?assignees=nadd3r&labels=bug&template=bug_report.yaml&name=external-services&version=0.7.1).
 
 ## Prerequisites
 
@@ -28,7 +28,7 @@ Charts are published as OCI artifacts to the GitHub Container Registry.
 To install the chart with the release name `external-services`:
 
 ```console
-helm install external-services oci://ghcr.io/nadd3r/helm-charts/external-services --version 0.7.0
+helm install external-services oci://ghcr.io/nadd3r/helm-charts/external-services --version 0.7.1
 ```
 
 ### Verifying the Chart
@@ -37,7 +37,7 @@ Every release is signed with [Cosign](https://docs.sigstore.dev/cosign/) keyless
 To verify the signature before installing:
 
 ```console
-cosign verify ghcr.io/nadd3r/helm-charts/external-services:0.7.0 \
+cosign verify ghcr.io/nadd3r/helm-charts/external-services:0.7.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity https://github.com/nadd3r/helm-charts/.github/workflows/release-charts.yaml@refs/heads/main
 ```
@@ -45,7 +45,7 @@ cosign verify ghcr.io/nadd3r/helm-charts/external-services:0.7.0 \
 ## Upgrading the Chart
 
 ```console
-helm upgrade external-services oci://ghcr.io/nadd3r/helm-charts/external-services --version 0.7.0 -f values.yaml
+helm upgrade external-services oci://ghcr.io/nadd3r/helm-charts/external-services --version 0.7.1 -f values.yaml
 ```
 
 While the chart is below `1.0.0`, a minor version bump (`0.x.0`) may rename or move values. Read the notes below

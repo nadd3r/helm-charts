@@ -5,7 +5,7 @@ description: >-
   outside the cluster through a Service, LoadBalancer, Ingress or HTTPRoute,
   with per-backend health checks that mark failing backends unready.
 type: application
-version: 0.7.0
+version: 0.7.1
 appVersion: "v0.0.7"
 kubeVersion: ">=1.29.0-0"
 home: https://github.com/nadd3r/external-services-operator
