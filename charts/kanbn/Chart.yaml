@@ -2,7 +2,7 @@ apiVersion: v2
 name: kanbn
 description: Kan, an open-source project management tool and Trello alternative.
 type: application
-version: 0.1.0
+version: 0.1.4
 appVersion: "0.9.0"
 home: https://kan.bn
 icon: https://raw.githubusercontent.com/kanbn/kan/main/apps/web/public/icon-512.png

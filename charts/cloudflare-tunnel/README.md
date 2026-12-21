@@ -2,7 +2,7 @@
 
 <img src="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/cloudflared.png" align="right" width="92" alt="cloudflared logo">
 
-![Version: 0.2.0](https://img.shields.io/badge/Version-0.2.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2026.12.0](https://img.shields.io/badge/AppVersion-2026.12.0-informational?style=flat-square)
+![Version: 0.2.1](https://img.shields.io/badge/Version-0.2.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2026.12.0](https://img.shields.io/badge/AppVersion-2026.12.0-informational?style=flat-square)
 
 Provides a secure way to connect your resources to Cloudflare.
 
@@ -10,7 +10,7 @@ Provides a secure way to connect your resources to Cloudflare.
 
 > [!NOTE]
 > This chart is not maintained by the upstream project. Report any issues with the chart
-> [here](https://github.com/nadd3r/helm-charts/issues/new?assignees=nadd3r&labels=bug&template=bug_report.yaml&name=cloudflare-tunnel&version=0.2.0).
+> [here](https://github.com/nadd3r/helm-charts/issues/new?assignees=nadd3r&labels=bug&template=bug_report.yaml&name=cloudflare-tunnel&version=0.2.1).
 
 ## Prerequisites
 
@@ -23,7 +23,7 @@ Charts are published as OCI artifacts to the GitHub Container Registry.
 To install the chart with the release name `cloudflare-tunnel`:
 
 ```console
-helm install cloudflare-tunnel oci://ghcr.io/nadd3r/helm-charts/cloudflare-tunnel --version 0.2.0 \
+helm install cloudflare-tunnel oci://ghcr.io/nadd3r/helm-charts/cloudflare-tunnel --version 0.2.1 \
   --set cloudflared.token.value=<tunnel-token>
 ```
 
@@ -33,7 +33,7 @@ Every release is signed with [Cosign](https://docs.sigstore.dev/cosign/) keyless
 To verify the signature before installing:
 
 ```console
-cosign verify ghcr.io/nadd3r/helm-charts/cloudflare-tunnel:0.2.0 \
+cosign verify ghcr.io/nadd3r/helm-charts/cloudflare-tunnel:0.2.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity https://github.com/nadd3r/helm-charts/.github/workflows/release-charts.yaml@refs/heads/main
 ```
@@ -41,7 +41,7 @@ cosign verify ghcr.io/nadd3r/helm-charts/cloudflare-tunnel:0.2.0 \
 ## Upgrading the Chart
 
 ```console
-helm upgrade cloudflare-tunnel oci://ghcr.io/nadd3r/helm-charts/cloudflare-tunnel --version 0.2.0 -f values.yaml
+helm upgrade cloudflare-tunnel oci://ghcr.io/nadd3r/helm-charts/cloudflare-tunnel --version 0.2.1 -f values.yaml
 ```
 
 While the chart is below `1.0.0`, a minor version bump (`0.x.0`) may rename or move values. Read the notes below
