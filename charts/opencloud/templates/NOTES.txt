@@ -1,0 +1,57 @@
+{{- $oc := .Values.opencloud }}
+OpenCloud is running in namespace {{ .Release.Namespace }}.
+
+Access it at {{ $oc.url }}
+{{- if not (or .Values.ingress.enabled .Values.httpRoute.enabled) }}
+
+No Ingress or HTTPRoute is enabled. Route {{ $oc.url }} to the Service {{ include "opencloud.fullname" . }}:{{ .Values.service.port }}
+yourself. OpenCloud only works on that URL, so a port-forward is only useful for checking that it starts:
+
+  kubectl -n {{ .Release.Namespace }} port-forward service/{{ include "opencloud.fullname" . }} 9200:{{ .Values.service.port }}
+{{- end }}
+
+Sign-in:
+{{- if $oc.oidc.enabled }}
+  Users sign in with {{ $oc.oidc.issuer }}.
+  {{- if eq $oc.oidc.roleAssignment.driver "oidc" }}
+  Their role comes from the `{{ $oc.oidc.roleAssignment.claim }}` claim on every login.
+  {{- else }}
+  Give the first admin the admin role in OpenCloud's settings, or use the `oidc` role assignment.
+  {{- end }}
+{{- else if (include "opencloud.builtinIdm" .) }}
+  Sign in as `admin` with the password from opencloud.idm.adminPassword{{ if $oc.idm.existingSecret.name }} (Secret {{ $oc.idm.existingSecret.name }}){{ end }}.
+  It is only read when the user directory is first created; change it in the web UI afterwards.
+{{- else }}
+  Users sign in with their LDAP credentials ({{ $oc.ldap.uri }}).
+{{- end }}
+{{- $services := list }}
+{{- range $name := list "thumbnails" "imagor" "tika" "clamav" "collabora" "radicale" "yjs" }}
+  {{- if (get $.Values $name).enabled }}
+    {{- $services = append $services $name }}
+  {{- end }}
+{{- end }}
+{{- with $services }}
+
+Optional services: {{ join ", " . }}
+{{- end }}
+{{- if .Values.collabora.enabled }}
+
+Collabora must be reachable from browsers and from the OpenCloud pod at {{ .Values.collabora.url }}.
+{{- if not (or .Values.collabora.ingress.enabled .Values.collabora.httpRoute.enabled) }}
+collabora.ingress and collabora.httpRoute are disabled, so route it to the Service
+{{ include "opencloud.componentName" (dict "component" "collabora" "context" $) }}:{{ .Values.collabora.service.port }} yourself.
+{{- end }}
+{{- end }}
+{{- if not .Values.persistence.enabled }}
+
+WARNING: persistence.enabled is false. All files, users and settings are lost when the OpenCloud pod is replaced.
+{{- end }}
+{{- if $oc.idm.createDemoUsers }}
+
+WARNING: opencloud.idm.createDemoUsers is true. The demo users have well-known passwords; never use this in
+production.
+{{- end }}
+{{- if $oc.insecure }}
+
+WARNING: opencloud.insecure is true. TLS certificates are not checked between OpenCloud and its OIDC provider.
+{{- end }}

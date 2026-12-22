@@ -1,0 +1,3 @@
+{{- if .Values.radicale.enabled }}
+{{- include "opencloud.componentService" (dict "component" "radicale" "values" .Values.radicale "portName" "http" "context" $) }}
+{{- end }}

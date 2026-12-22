@@ -1,0 +1,104 @@
+{{- with .Values.metrics.serviceMonitor }}
+  {{- if .enabled }}
+    {{- $token := $.Values.metrics.token }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "opencloud.fullname" $ }}
+  namespace: {{ default $.Release.Namespace .namespace }}
+  labels:
+    {{- include "opencloud.labels" $ | nindent 4 }}
+    {{- with .labels }}
+      {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with (include "opencloud.annotations" (dict "annotations" .annotations "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  namespaceSelector:
+    matchNames:
+      - {{ $.Release.Namespace }}
+  selector:
+    matchLabels:
+      {{- include "opencloud.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: metrics
+  endpoints:
+    - port: metrics
+      path: /metrics
+      {{- if or $token.existingSecret.name $token.value }}
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ $token.existingSecret.name | default (printf "%s-secrets" (include "opencloud.fullname" $)) }}
+          key: {{ ternary $token.existingSecret.key "PROXY_DEBUG_TOKEN" (not (empty $token.existingSecret.name)) }}
+      {{- end }}
+      {{- with .interval }}
+      interval: {{ . }}
+      {{- end }}
+      {{- with .scrapeTimeout }}
+      scrapeTimeout: {{ . }}
+      {{- end }}
+      {{- with .relabelings }}
+      relabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .metricRelabelings }}
+      metricRelabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- end }}
+{{- end }}
+{{- $co := .Values.collabora }}
+{{- with $co.metrics.serviceMonitor }}
+  {{- if and $co.enabled .enabled }}
+    {{- $component := dict "component" "collabora" "context" $ }}
+    {{- $secretName := include "opencloud.collaboraSecretName" $ }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "opencloud.componentName" $component }}
+  namespace: {{ default $.Release.Namespace .namespace }}
+  labels:
+    {{- include "opencloud.componentLabels" $component | nindent 4 }}
+    {{- with .labels }}
+      {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with (include "opencloud.annotations" (dict "annotations" .annotations "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  namespaceSelector:
+    matchNames:
+      - {{ $.Release.Namespace }}
+  selector:
+    matchLabels:
+      {{- include "opencloud.componentSelectorLabels" $component | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /cool/getMetrics
+      basicAuth:
+        username:
+          name: {{ $secretName }}
+          key: {{ $co.admin.existingSecret.usernameKey }}
+        password:
+          name: {{ $secretName }}
+          key: {{ $co.admin.existingSecret.passwordKey }}
+      {{- with .interval }}
+      interval: {{ . }}
+      {{- end }}
+      {{- with .scrapeTimeout }}
+      scrapeTimeout: {{ . }}
+      {{- end }}
+      {{- with .relabelings }}
+      relabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .metricRelabelings }}
+      metricRelabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- end }}
+{{- end }}

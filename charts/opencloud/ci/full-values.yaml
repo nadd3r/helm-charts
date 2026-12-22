@@ -1,0 +1,99 @@
+# Every optional service and external system, with credentials from existing Secrets.
+opencloud:
+  url: https://cloud.example.com
+  ids:
+    systemUser: 7a5c4c5e-6b1f-4b2a-9d1e-2f3a4b5c6d7e
+    serviceAccount: 8b6d5d6f-7c2a-4c3b-8e2f-3a4b5c6d7e8f
+    storageUsersMount: 9c7e6e7a-8d3b-4d4c-9f3a-4b5c6d7e8f9a
+    graphApplication: 0d8f7f8b-9e4c-4e5d-8a4b-5c6d7e8f9a0b
+  secrets:
+    existingSecret:
+      name: opencloud-secrets
+  ldap:
+    enabled: true
+    uri: ldaps://ldap.example.com:636
+    bindDn: cn=opencloud,ou=services,dc=example,dc=com
+    existingSecret:
+      name: opencloud-ldap
+    userBaseDn: ou=users,dc=example,dc=com
+    groupBaseDn: ou=groups,dc=example,dc=com
+    userIdAttribute: entryUUID
+    groupIdAttribute: entryUUID
+    writeEnabled: true
+    serverUuid: true
+  oidc:
+    enabled: true
+    issuer: https://keycloak.example.com/realms/opencloud
+    accountEditUrl: https://keycloak.example.com/realms/opencloud/account
+    roleAssignment:
+      driver: oidc
+      mapping:
+        - roleName: admin
+          claimValue: opencloud-admins
+        - roleName: user
+          claimValue: opencloud-users
+  storage:
+    s3:
+      enabled: true
+      endpoint: https://s3.example.com
+      bucket: opencloud
+      existingSecret:
+        name: opencloud-s3
+  search:
+    opensearch:
+      enabled: true
+      addresses:
+        - https://opensearch.example.com:9200
+      existingSecret:
+        name: opencloud-opensearch
+  smtp:
+    host: smtp.example.com
+    sender: OpenCloud <cloud@example.com>
+    existingSecret:
+      name: opencloud-smtp
+  passwordPolicy:
+    bannedPasswords:
+      - password
+      - "12345678"
+  extraProxyRoutes:
+    - endpoint: /myapp/
+      backend: http://myapp:8080
+  configFiles:
+    apps.yaml:
+      maps:
+        config:
+          folderViewEnabled: false
+metrics:
+  token:
+    existingSecret:
+      name: opencloud-metrics
+  serviceMonitor:
+    enabled: true
+httpRoute:
+  enabled: true
+imagor:
+  enabled: true
+tika:
+  enabled: true
+clamav:
+  enabled: true
+  persistence:
+    enabled: true
+collabora:
+  enabled: true
+  url: https://collabora.example.com
+  admin:
+    existingSecret:
+      name: collabora-admin
+  proofKey:
+    existingSecret:
+      name: collabora-proof-key
+  httpRoute:
+    enabled: true
+  metrics:
+    serviceMonitor:
+      enabled: true
+radicale:
+  enabled: true
+yjs:
+  enabled: true

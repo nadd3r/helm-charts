@@ -1,0 +1,22 @@
+# The required values shared by every suite: the built-in user directory and login, with inline secrets.
+opencloud:
+  url: https://cloud.example.com
+  ids:
+    systemUser: 7a5c4c5e-6b1f-4b2a-9d1e-2f3a4b5c6d7e
+    serviceAccount: 8b6d5d6f-7c2a-4c3b-8e2f-3a4b5c6d7e8f
+    storageUsersMount: 9c7e6e7a-8d3b-4d4c-9f3a-4b5c6d7e8f9a
+    graphApplication: 0d8f7f8b-9e4c-4e5d-8a4b-5c6d7e8f9a0b
+    adminUser: 1e9a8a9c-0f5d-4f6e-9b5c-6d7e8f9a0b1c
+  secrets:
+    jwtSecret: test-jwt-secret
+    transferSecret: test-transfer-secret
+    machineAuthApiKey: test-machine-auth-api-key
+    systemUserApiKey: test-system-user-api-key
+    serviceAccountSecret: test-service-account-secret
+    urlSigningSecret: test-url-signing-secret
+    wopiSecret: test-wopi-secret
+  idm:
+    adminPassword: test-admin-password
+    servicePassword: test-idm-password
+    revaServicePassword: test-reva-password
+    idpServicePassword: test-idp-password

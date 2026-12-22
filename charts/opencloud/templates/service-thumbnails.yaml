@@ -1,0 +1,3 @@
+{{- if .Values.thumbnails.enabled }}
+{{- include "opencloud.componentService" (dict "component" "thumbnails" "values" .Values.thumbnails "portName" "http" "context" $) }}
+{{- end }}

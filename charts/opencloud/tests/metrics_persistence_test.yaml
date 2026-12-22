@@ -1,0 +1,182 @@
+suite: metrics and persistence
+templates:
+  - templates/service-metrics.yaml
+  - templates/servicemonitor.yaml
+  - templates/pvc.yaml
+  - templates/secret.yaml
+  - templates/configmap.yaml
+release:
+  name: test
+values:
+  - values/base.yaml
+set:
+  collabora.url: https://collabora.example.com
+  collabora.admin.password: collabora-password
+tests:
+  - it: renders no metrics resources by default
+    templates:
+      - templates/service-metrics.yaml
+      - templates/servicemonitor.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: creates the metrics Service for the debug port
+    template: templates/service-metrics.yaml
+    set:
+      metrics.service.enabled: true
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-opencloud-metrics
+      - equal:
+          path: spec.ports[0]
+          value:
+            name: metrics
+            port: 9205
+            targetPort: debug
+            protocol: TCP
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: opencloud
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: metrics
+
+  - it: creates the metrics Service with the ServiceMonitor
+    templates:
+      - templates/service-metrics.yaml
+      - templates/servicemonitor.yaml
+    set:
+      metrics.serviceMonitor.enabled: true
+      metrics.serviceMonitor.labels:
+        release: prometheus
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.labels.release
+          value: prometheus
+        template: templates/servicemonitor.yaml
+      - equal:
+          path: spec.endpoints[0].port
+          value: metrics
+        template: templates/servicemonitor.yaml
+      - notExists:
+          path: spec.endpoints[0].authorization
+        template: templates/servicemonitor.yaml
+
+  - it: protects the metrics with an inline token
+    templates:
+      - templates/servicemonitor.yaml
+      - templates/secret.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud
+      skipEmptyTemplates: true
+    set:
+      metrics.token.value: metrics-token
+      metrics.serviceMonitor.enabled: true
+    asserts:
+      - equal:
+          path: spec.endpoints[0].authorization.credentials
+          value:
+            name: test-opencloud-secrets
+            key: PROXY_DEBUG_TOKEN
+        template: templates/servicemonitor.yaml
+
+  - it: stores the inline metrics token in the Secret
+    template: templates/secret.yaml
+    set:
+      metrics.token.value: metrics-token
+    asserts:
+      - equal:
+          path: data.PROXY_DEBUG_TOKEN
+          value: bWV0cmljcy10b2tlbg==
+
+  - it: reads the metrics token from an existing Secret
+    template: templates/servicemonitor.yaml
+    set:
+      metrics.token.existingSecret.name: oc-metrics
+      metrics.token.existingSecret.key: token
+      metrics.serviceMonitor.enabled: true
+    asserts:
+      - equal:
+          path: spec.endpoints[0].authorization.credentials
+          value:
+            name: oc-metrics
+            key: token
+
+  - it: scrapes Collabora with its admin credentials
+    template: templates/servicemonitor.yaml
+    set:
+      collabora.enabled: true
+      collabora.metrics.serviceMonitor.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: test-opencloud-collabora
+      - equal:
+          path: spec.endpoints[0].path
+          value: /cool/getMetrics
+      - equal:
+          path: spec.endpoints[0].basicAuth.password
+          value:
+            name: test-opencloud-collabora
+            key: password
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: collabora
+
+  - it: creates the data PVC and keeps it on uninstall
+    template: templates/pvc.yaml
+    set:
+      persistence.size: 50Gi
+      persistence.storageClass: fast
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: test-opencloud-data
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: spec.resources.requests.storage
+          value: 50Gi
+      - equal:
+          path: spec.storageClassName
+          value: fast
+
+  - it: does not keep the PVC when keep is false
+    template: templates/pvc.yaml
+    set:
+      persistence.keep: false
+    asserts:
+      - notExists:
+          path: metadata.annotations["helm.sh/resource-policy"]
+
+  - it: creates no PVC with an existing claim or without persistence
+    template: templates/pvc.yaml
+    set:
+      persistence.existingClaim: my-data
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: creates the ClamAV and Radicale PVCs
+    template: templates/pvc.yaml
+    set:
+      persistence.enabled: false
+      clamav.enabled: true
+      clamav.persistence.enabled: true
+      radicale.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 2
+      - matchRegex:
+          path: metadata.name
+          pattern: ^test-opencloud-(clamav|radicale)$

@@ -1,0 +1,59 @@
+{{- if .Values.collabora.enabled }}
+{{- $co := .Values.collabora }}
+{{- $oc := urlParse .Values.opencloud.url }}
+{{- $collabora := urlParse $co.url }}
+{{- $params := list
+  "--o:ssl.enable=false"
+  (printf "--o:ssl.termination=%t" (eq $collabora.scheme "https"))
+  (printf "--o:server_name=%s" $collabora.host)
+  "--o:welcome.enable=false"
+  "--o:remote_links.enable=true"
+  (printf "--o:net.frame_ancestors=%s" $oc.host)
+  (printf "--o:net.lok_allow.host[14]=%s" $oc.host)
+  (printf "--o:home_mode.enable=%t" $co.homeMode)
+}}
+{{- /* Bind-mounting the jails needs CAP_SYS_ADMIN; without it Collabora copies them instead */}}
+{{- $caps := ((($co.securityContext | default dict).capabilities | default dict).add | default list) }}
+{{- if not (or (has "SYS_ADMIN" $caps) (has "CAP_SYS_ADMIN" $caps) ($co.securityContext | default dict).privileged) }}
+  {{- $params = append $params "--o:mount_jail_tree=false" }}
+{{- end }}
+{{- $secretName := include "opencloud.collaboraSecretName" . }}
+{{- $env := list
+  (dict "name" "aliasgroup1" "value" (printf "%s://%s" $oc.scheme $oc.host))
+  (dict "name" "extra_params" "value" (concat $params $co.extraParams | join " "))
+  (dict "name" "DONT_GEN_SSL_CERT" "value" "true")
+  (dict "name" "username" "valueFrom" (dict "secretKeyRef" (dict "name" $secretName "key" $co.admin.existingSecret.usernameKey)))
+  (dict "name" "password" "valueFrom" (dict "secretKeyRef" (dict "name" $secretName "key" $co.admin.existingSecret.passwordKey)))
+}}
+{{- /* The WOPI proof key: from an existing Secret, or generated into an emptyDir by an init container */}}
+{{- $volumeMounts := list (dict "name" "proof-key" "mountPath" "/etc/coolwsd/proof_key" "subPath" "proof_key" "readOnly" true) }}
+{{- $volumes := list }}
+{{- $initContainers := list }}
+{{- with $co.proofKey.existingSecret.name }}
+  {{- $volumes = append $volumes (dict "name" "proof-key" "secret" (dict "secretName" . "defaultMode" 256 "items" (list (dict "key" $co.proofKey.existingSecret.key "path" "proof_key")))) }}
+{{- else }}
+  {{- $generator := $co.proofKey.generator.image }}
+  {{- $volumes = append $volumes (dict "name" "proof-key" "emptyDir" (dict "medium" "Memory" "sizeLimit" "1Mi")) }}
+  {{- $initContainers = append $initContainers (dict
+    "name" "proof-key"
+    "image" (printf "%s:%s" $generator.repository (toString $generator.tag))
+    "imagePullPolicy" $generator.pullPolicy
+    "args" (list "genrsa" "-traditional" "-out" "/proof/proof_key" "4096")
+    "securityContext" (dict "allowPrivilegeEscalation" false "readOnlyRootFilesystem" true "capabilities" (dict "drop" (list "ALL")))
+    "volumeMounts" (list (dict "name" "proof-key" "mountPath" "/proof"))) }}
+{{- end }}
+{{- $podAnnotations := dict }}
+{{- if not $co.admin.existingSecret.name }}
+  {{- $_ := set $podAnnotations "checksum/secret" (include (print $.Template.BasePath "/secret.yaml") . | sha256sum) }}
+{{- end }}
+{{- include "opencloud.componentDeployment" (dict
+  "component" "collabora"
+  "values" $co
+  "env" $env
+  "ports" (list (dict "name" "http" "containerPort" 9980 "protocol" "TCP"))
+  "volumeMounts" $volumeMounts
+  "volumes" $volumes
+  "initContainers" $initContainers
+  "podAnnotations" $podAnnotations
+  "context" $) }}
+{{- end }}

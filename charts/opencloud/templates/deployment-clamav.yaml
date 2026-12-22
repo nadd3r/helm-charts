@@ -1,0 +1,19 @@
+{{- if .Values.clamav.enabled }}
+{{- $av := .Values.clamav }}
+{{- /* ClamAV's StreamMaxLength takes K, M or G without the B that OpenCloud's ANTIVIRUS_MAX_SCAN_SIZE uses */}}
+{{- $env := list
+  (dict "name" "CLAMD_CONF_StreamMaxLength" "value" (regexReplaceAll "(?i)([KMG])B$" (toString $av.maxScanSize) "${1}"))
+}}
+{{- $dbVolume := dict "name" "db" "emptyDir" (dict) }}
+{{- if $av.persistence.enabled }}
+  {{- $dbVolume = dict "name" "db" "persistentVolumeClaim" (dict "claimName" (default (include "opencloud.componentName" (dict "component" "clamav" "context" $)) $av.persistence.existingClaim)) }}
+{{- end }}
+{{- include "opencloud.componentDeployment" (dict
+  "component" "clamav"
+  "values" $av
+  "env" $env
+  "ports" (list (dict "name" "clamd" "containerPort" 3310 "protocol" "TCP"))
+  "volumeMounts" (list (dict "name" "db" "mountPath" "/var/lib/clamav"))
+  "volumes" (list $dbVolume)
+  "context" $) }}
+{{- end }}

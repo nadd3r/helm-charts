@@ -1,0 +1,3 @@
+{{- if .Values.yjs.enabled }}
+{{- include "opencloud.componentService" (dict "component" "yjs" "values" .Values.yjs "portName" "http" "context" $) }}
+{{- end }}

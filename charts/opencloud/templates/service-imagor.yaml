@@ -1,0 +1,3 @@
+{{- if .Values.imagor.enabled }}
+{{- include "opencloud.componentService" (dict "component" "imagor" "values" .Values.imagor "portName" "http" "context" $) }}
+{{- end }}

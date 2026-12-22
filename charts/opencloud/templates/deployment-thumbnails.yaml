@@ -1,0 +1,34 @@
+{{- if .Values.thumbnails.enabled }}
+{{- $oc := .Values.opencloud }}
+{{- $env := list
+  (dict "name" "THUMBNAILS_HTTP_ADDR" "value" "0.0.0.0:9186")
+  (dict "name" "THUMBNAILS_DEBUG_ADDR" "value" "0.0.0.0:9189")
+  (dict "name" "MICRO_REGISTRY" "value" "memory")
+  (dict "name" "OC_LOG_LEVEL" "value" (include "opencloud.envString" $oc.logLevel))
+  (dict "name" "OC_LOG_PRETTY" "value" (include "opencloud.envString" $oc.logPretty))
+  (dict "name" "OC_LOG_COLOR" "value" (include "opencloud.envString" $oc.logPretty))
+}}
+{{- $ports := list
+  (dict "name" "http" "containerPort" 9186 "protocol" "TCP")
+  (dict "name" "debug" "containerPort" 9189 "protocol" "TCP")
+}}
+{{- $volumeMounts := list
+  (dict "name" "data" "mountPath" "/var/lib/opencloud")
+  (dict "name" "tmp" "mountPath" "/tmp")
+}}
+{{- $volumes := list
+  (dict "name" "data" "emptyDir" (dict))
+  (dict "name" "tmp" "emptyDir" (dict))
+}}
+{{- include "opencloud.componentDeployment" (dict
+  "component" "thumbnails"
+  "values" .Values.thumbnails
+  "image" (include "opencloud.image" (dict "image" .Values.image "context" $))
+  "pullPolicy" .Values.image.pullPolicy
+  "args" (list "thumbnails" "server")
+  "env" $env
+  "ports" $ports
+  "volumeMounts" $volumeMounts
+  "volumes" $volumes
+  "context" $) }}
+{{- end }}

@@ -1,0 +1,3 @@
+{{- if .Values.clamav.enabled }}
+{{- include "opencloud.componentService" (dict "component" "clamav" "values" .Values.clamav "portName" "clamd" "context" $) }}
+{{- end }}

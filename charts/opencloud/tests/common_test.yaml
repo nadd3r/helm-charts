@@ -1,0 +1,142 @@
+suite: common values
+templates:
+  - templates/deployment.yaml
+  - templates/deployment-tika.yaml
+  - templates/service.yaml
+  - templates/service-tika.yaml
+  - templates/configmap.yaml
+  - templates/secret.yaml
+  - templates/pvc.yaml
+  - templates/serviceaccount.yaml
+  - templates/extra-objects.yaml
+release:
+  name: test
+  namespace: test-ns
+values:
+  - values/base.yaml
+set:
+  tika.enabled: true
+tests:
+  - it: renders standard labels and the release namespace
+    templates:
+      - templates/deployment.yaml
+      - templates/deployment-tika.yaml
+      - templates/service.yaml
+      - templates/service-tika.yaml
+      - templates/configmap.yaml
+      - templates/secret.yaml
+      - templates/pvc.yaml
+    asserts:
+      - isSubset:
+          path: metadata.labels
+          content:
+            app.kubernetes.io/name: opencloud
+            app.kubernetes.io/instance: test
+            app.kubernetes.io/managed-by: Helm
+      - equal:
+          path: metadata.namespace
+          value: test-ns
+
+  - it: names the OpenCloud resources after the release
+    templates:
+      - templates/deployment.yaml
+      - templates/service.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-opencloud
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: opencloud
+
+  - it: names the optional service resources after the component
+    templates:
+      - templates/deployment-tika.yaml
+      - templates/service-tika.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-opencloud-tika
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: tika
+
+  - it: applies fullnameOverride
+    templates:
+      - templates/deployment.yaml
+      - templates/deployment-tika.yaml
+    set:
+      fullnameOverride: custom
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: ^custom(-tika)?$
+
+  - it: adds commonLabels and commonAnnotations to every resource
+    templates:
+      - templates/deployment.yaml
+      - templates/deployment-tika.yaml
+      - templates/service.yaml
+      - templates/service-tika.yaml
+      - templates/configmap.yaml
+      - templates/secret.yaml
+      - templates/pvc.yaml
+    set:
+      commonLabels:
+        team: platform
+      commonAnnotations:
+        owner: "{{ .Release.Name }}"
+    asserts:
+      - equal:
+          path: metadata.labels.team
+          value: platform
+      - equal:
+          path: metadata.annotations.owner
+          value: test
+
+  - it: creates the ServiceAccount and uses it in every Deployment
+    templates:
+      - templates/serviceaccount.yaml
+      - templates/deployment.yaml
+      - templates/deployment-tika.yaml
+    set:
+      serviceAccount.create: true
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-opencloud
+        template: templates/serviceaccount.yaml
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: test-opencloud
+        template: templates/deployment.yaml
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: test-opencloud
+        template: templates/deployment-tika.yaml
+
+  - it: uses imagePullSecrets in every Deployment
+    templates:
+      - templates/deployment.yaml
+      - templates/deployment-tika.yaml
+    set:
+      imagePullSecrets:
+        - name: regcred
+    asserts:
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: regcred
+
+  - it: renders templated extraObjects
+    template: templates/extra-objects.yaml
+    set:
+      extraObjects:
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "{{ .Release.Name }}-extra"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-extra

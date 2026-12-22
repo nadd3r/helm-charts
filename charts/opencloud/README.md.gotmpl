@@ -1,0 +1,387 @@
+{{- define "repo.installArgs" }} \
+  -f opencloud-values.yaml
+{{- end -}}
+
+# OpenCloud
+
+<img src="https://raw.githubusercontent.com/opencloud-eu/opencloud-compose/main/config/keycloak/themes/opencloud/login/resources/img/logo.svg" align="right" width="92" alt="OpenCloud logo">
+
+{{ template "repo.intro" . }}
+
+{{ template "repo.upstreamNotice" . }}
+
+{{ template "repo.prerequisites" . }}
+- A default StorageClass, or `persistence.storageClass`, for the OpenCloud data volume
+- An Ingress controller or Gateway API implementation that terminates HTTPS and passes WebSockets. OpenCloud only
+  works on the URL in `opencloud.url`
+- Optional, and never deployed by the chart: an OpenID Connect provider, an LDAP server, S3-compatible storage,
+  OpenSearch and an SMTP server
+- A second hostname for Collabora, if `collabora.enabled` is true
+- The Gateway API CRDs and a Gateway controller, if `httpRoute.enabled` is true
+- The Prometheus Operator CRDs, if a `serviceMonitor` is enabled
+
+{{ template "repo.install" . }}
+
+`opencloud-values.yaml` holds the required values, see [Minimal Installation](#minimal-installation).
+
+{{ template "repo.upgrade" . }}
+
+OpenCloud migrates its data when a new version starts, and the migrations cannot be rolled back. Back up the data
+volume (and the S3 bucket, if used) before upgrading, and read the
+[OpenCloud release notes](https://docs.opencloud.eu/opencloud_release_notes.html). The images of the optional
+services are pinned in `values.yaml` and change with the chart version.
+
+{{ template "repo.uninstall" . }}
+
+The OpenCloud and Radicale PVCs are kept (`persistence.keep` and `radicale.persistence.keep`), so the data survives
+a reinstall. Delete them by hand to remove the data. External systems are never touched.
+
+{{ template "repo.configuration" . }}
+
+### Architecture
+
+OpenCloud is a single program whose services (web UI, WebDAV, sharing, search, user directory, login, …) run in
+one process. The chart runs that process as one Deployment, and each optional service in its own Deployment with a
+Service that OpenCloud connects to:
+
+| Component    | Values       | Image                           | Port | Exposed                                                   |
+| ------------ | ------------ | ------------------------------- | ---- | --------------------------------------------------------- |
+| OpenCloud    | top level    | `opencloudeu/opencloud-rolling` | 9200 | Yes, through `ingress` or `httpRoute`                     |
+| Thumbnails   | `thumbnails` | `opencloudeu/opencloud-rolling` | 9186 | No                                                        |
+| imagor       | `imagor`     | `shumc/imagor`                  | 8000 | No                                                        |
+| Tika         | `tika`       | `apache/tika`                   | 9998 | No                                                        |
+| ClamAV       | `clamav`     | `clamav/clamav`                 | 3310 | No                                                        |
+| Collabora    | `collabora`  | `collabora/code`                | 9980 | Yes, through `collabora.ingress` or `collabora.httpRoute` |
+| Radicale     | `radicale`   | `opencloudeu/radicale`          | 5232 | Through OpenCloud at `/caldav/` and `/carddav/`           |
+| Yjs          | `yjs`        | `opencloudeu/yjs`               | 1234 | Through OpenCloud at `/yjs`                               |
+
+Every optional service is disabled by default, and each one has the same values for its Deployment, pod,
+container, scheduling and Service. Unless they set their own, the optional services use the top-level
+`nodeSelector`, `tolerations` and `affinity`.
+
+The OpenCloud configuration under `opencloud` is passed to the container as environment variables: settings in a
+ConfigMap, credentials in a Secret, and values from existing Secrets as `secretKeyRef` variables. Empty values are
+not set, so OpenCloud's own defaults apply. The chart also writes `csp.yaml`, `proxy.yaml` and any
+`opencloud.configFiles` to a read-only `/etc/opencloud`. It never runs `opencloud init`, so there is no generated
+`opencloud.yaml`: every ID and secret comes from the values.
+
+The images are the community `opencloudeu/opencloud-rolling` releases. OpenCloud's stable releases after 9.1.2 are
+only available to its customers; set `image.repository` to use them.
+
+### Minimal Installation
+
+The smallest installation uses OpenCloud's built-in user directory and login, and keeps the files on a PVC.
+OpenCloud needs a few fixed IDs and secrets that `opencloud init` would otherwise generate. Generate each one once
+and keep it: changing an ID later makes the existing data unreadable.
+
+```console
+for id in systemUser serviceAccount storageUsersMount graphApplication adminUser; do
+  echo "$id: $(uuidgen | tr A-Z a-z)"
+done
+openssl rand -hex 32   # once per secret
+```
+
+```yaml
+opencloud:
+  url: https://cloud.example.com
+  ids:
+    systemUser: <uuid>
+    serviceAccount: <uuid>
+    storageUsersMount: <uuid>
+    graphApplication: <uuid>
+    adminUser: <uuid>
+  secrets:
+    existingSecret:
+      name: opencloud-secrets
+  idm:
+    existingSecret:
+      name: opencloud-idm
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+  hosts:
+    - host: cloud.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: opencloud-tls
+      hosts:
+        - cloud.example.com
+```
+
+Sign in as `admin` with the password from `IDM_ADMIN_PASSWORD`. It is only read when the user directory is first
+created; change it in the web UI afterwards.
+
+### Secrets
+
+Every credential can be set inline, in which case the chart stores it in a Secret, or read from an existing Secret
+with `existingSecret.name` and the matching key(s). The default keys match the variable names:
+
+| Values                         | Keys                                                                                                                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `opencloud.secrets`            | `OC_JWT_SECRET`, `OC_TRANSFER_SECRET`, `OC_MACHINE_AUTH_API_KEY`, `OC_SYSTEM_USER_API_KEY`, `OC_SERVICE_ACCOUNT_SECRET`, `OC_URL_SIGNING_SECRET`, `COLLABORATION_WOPI_SECRET` |
+| `opencloud.idm`                | `IDM_ADMIN_PASSWORD`, `IDM_SVC_PASSWORD`, `IDM_REVASVC_PASSWORD`, `IDM_IDPSVC_PASSWORD`                                                                                    |
+| `opencloud.ldap`               | `OC_LDAP_BIND_PASSWORD`                                                                                                                                                   |
+| `opencloud.storage.s3`         | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`                                                                                                                              |
+| `opencloud.search.opensearch`  | `username`, `password`                                                                                                                                                    |
+| `opencloud.smtp`               | `username`, `password`                                                                                                                                                    |
+| `metrics.token`                | `PROXY_DEBUG_TOKEN`                                                                                                                                                       |
+| `collabora.admin`              | `username`, `password`                                                                                                                                                    |
+| `collabora.proofKey`           | `proof_key`                                                                                                                                                               |
+
+For example, the Secrets of the minimal installation:
+
+```console
+kubectl create secret generic opencloud-secrets \
+  --from-literal=OC_JWT_SECRET=$(openssl rand -hex 32) \
+  --from-literal=OC_TRANSFER_SECRET=$(openssl rand -hex 32) \
+  --from-literal=OC_MACHINE_AUTH_API_KEY=$(openssl rand -hex 32) \
+  --from-literal=OC_SYSTEM_USER_API_KEY=$(openssl rand -hex 32) \
+  --from-literal=OC_SERVICE_ACCOUNT_SECRET=$(openssl rand -hex 32) \
+  --from-literal=OC_URL_SIGNING_SECRET=$(openssl rand -hex 32) \
+  --from-literal=COLLABORATION_WOPI_SECRET=$(openssl rand -hex 32)
+
+kubectl create secret generic opencloud-idm \
+  --from-literal=IDM_ADMIN_PASSWORD='<admin password>' \
+  --from-literal=IDM_SVC_PASSWORD=$(openssl rand -hex 32) \
+  --from-literal=IDM_REVASVC_PASSWORD=$(openssl rand -hex 32) \
+  --from-literal=IDM_IDPSVC_PASSWORD=$(openssl rand -hex 32)
+```
+
+### Exposing OpenCloud
+
+Expose OpenCloud with an Ingress (`ingress.enabled`) or a Gateway API HTTPRoute (`httpRoute.enabled`) on the host of
+`opencloud.url`. The route must:
+
+- terminate HTTPS. OpenCloud itself listens on plain HTTP (`PROXY_TLS=false`)
+- allow large request bodies, e.g. `nginx.ingress.kubernetes.io/proxy-body-size: "0"`, or uploads fail
+- pass WebSockets with long timeouts, for Yjs and the web UI's live updates
+
+Set `opencloud.trustedProxies` to the addresses of your ingress controller, so OpenCloud logs the real client IP.
+Only use `opencloud.insecure` with self-signed certificates.
+
+### Users and Sign-In
+
+OpenCloud needs a user directory and a login service. Each can be built in or external:
+
+| `opencloud.ldap.enabled` | `opencloud.oidc.enabled` | Users                     | Login                         |
+| ------------------------ | ------------------------ | ------------------------- | ----------------------------- |
+| `false`                  | `false`                  | Built-in directory (idm)  | Built-in login (idp)          |
+| `true`                   | `false`                  | External LDAP             | Built-in login, against LDAP  |
+| `false`                  | `true`                   | Built-in directory (idm)  | External OIDC provider        |
+| `true`                   | `true`                   | External LDAP             | External OIDC provider        |
+
+The chart stops the built-in services that are replaced (`OC_EXCLUDE_RUN_SERVICES`). The built-in directory is
+meant for small installations.
+
+An external OpenID Connect provider, e.g. Keycloak. Create a public client `web` with the redirect URIs
+`https://cloud.example.com/` and `https://cloud.example.com/oidc-callback.html`, plus the `OpenCloudDesktop`,
+`OpenCloudAndroid` and `OpenCloudIOS` clients for the apps:
+
+```yaml
+opencloud:
+  oidc:
+    enabled: true
+    issuer: https://keycloak.example.com/realms/opencloud
+    accountEditUrl: https://keycloak.example.com/realms/opencloud/account
+    scopes: [openid, profile, email, roles]
+    roleAssignment:
+      driver: oidc
+      claim: roles
+      mapping:
+        - roleName: admin
+          claimValue: opencloud-admin
+        - roleName: user
+          claimValue: opencloud-user
+```
+
+With `opencloud.oidc.autoprovisionAccounts` (the default), users are created in the user directory on their first
+login. With an external LDAP server this needs `opencloud.ldap.writeEnabled`; turn auto-provisioning off when the
+users already exist in LDAP. The `oidc` role driver sets the role from the claim on every login; the `default`
+driver gives new users the `user` role and lets admins change it in OpenCloud.
+
+An external LDAP server, e.g. OpenLDAP whose users are managed by Keycloak:
+
+```yaml
+opencloud:
+  ldap:
+    enabled: true
+    uri: ldaps://ldap.example.com:636
+    bindDn: cn=opencloud,ou=services,dc=example,dc=com
+    existingSecret:
+      name: opencloud-ldap
+    userBaseDn: ou=users,dc=example,dc=com
+    groupBaseDn: ou=groups,dc=example,dc=com
+    userFilter: (objectclass=inetOrgPerson)
+    userIdAttribute: entryUUID
+    groupIdAttribute: entryUUID
+    serverUuid: true
+    readOnlyAttributes:
+      - user.onPremisesSamAccountName
+      - user.displayName
+      - user.mail
+      - user.passwordProfile
+      - user.accountEnabled
+      - user.appRoleAssignments
+```
+
+### Storage
+
+Files, metadata, the embedded search index and message queue are kept on the data volume (`persistence`, 10Gi by
+default). OpenCloud runs as a single replica that locks its data, so `ReadWriteOnce` is enough.
+
+To keep file contents in S3-compatible storage instead, enable `opencloud.storage.s3`. The bucket must exist.
+Metadata stays on the data volume, so `persistence` is still needed. Choose the storage before the first start:
+existing files are not moved.
+
+```yaml
+opencloud:
+  storage:
+    s3:
+      enabled: true
+      endpoint: https://s3.example.com
+      region: us-east-1
+      bucket: opencloud
+      existingSecret:
+        name: opencloud-s3
+```
+
+### Search
+
+Search works out of the box with an index on the data volume, but only for file names and metadata. To search
+the content of documents, enable Tika (`tika.enabled`). Tika needs at least 1Gi of memory; use the `-full` image tag
+for OCR. OpenCloud stops if its search service cannot reach Tika at startup, so the OpenCloud pod gets a
+`wait-for-tika` init container that waits until Tika answers.
+
+To move the index to an OpenSearch cluster, enable `opencloud.search.opensearch` and list its `addresses`.
+
+### Antivirus
+
+`clamav.enabled` deploys ClamAV with its own Service, starts OpenCloud's antivirus service and scans every upload
+before it becomes available. OpenCloud connects to clamd over TCP. ClamAV downloads its signature database when it
+starts, which takes a few minutes; enable `clamav.persistence` to keep it across restarts. ClamAV needs at least
+1.5Gi of memory.
+
+`clamav.maxScanSize` limits how much of a file is scanned, and the chart sets ClamAV's `StreamMaxLength` to
+match. `clamav.infectedFileHandling` decides what happens to infected files: `abort` (the default) keeps them but
+blocks access, `delete` removes them.
+
+### Office Documents
+
+`collabora.enabled` deploys [Collabora Online](https://www.collaboraonline.com) and starts OpenCloud's
+collaboration (WOPI) service. OpenCloud serves the WOPI endpoints itself on `opencloud.url`. Browsers load
+Collabora from `collabora.url`, so it needs its own hostname, and OpenCloud also fetches Collabora's discovery from
+that URL, so the OpenCloud pod must be able to reach it:
+
+```yaml
+opencloud:
+  secrets:
+    existingSecret:
+      name: opencloud-secrets   # must hold COLLABORATION_WOPI_SECRET
+collabora:
+  enabled: true
+  url: https://collabora.example.com
+  admin:
+    existingSecret:
+      name: collabora-admin
+  proofKey:
+    existingSecret:
+      name: collabora-proof-key
+  ingress:
+    enabled: true
+    className: nginx
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    hosts:
+      - host: collabora.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+```
+
+Collabora signs its requests to OpenCloud with a WOPI proof key, and OpenCloud rejects unsigned requests. Without
+`collabora.proofKey.existingSecret`, an init container generates a throwaway key in memory each time the pod starts,
+as the upstream Docker Compose setup does; documents open when Collabora restarts must then be reloaded. To keep the
+key stable, create one and reference it:
+
+```console
+openssl genrsa -traditional -out proof_key 4096
+kubectl create secret generic collabora-proof-key --from-file=proof_key
+```
+
+Collabora isolates each document in a chroot jail. The default `collabora.securityContext` adds the `CHOWN`,
+`FOWNER` and `SYS_CHROOT` capabilities, which the Pod Security `baseline` profile allows, so every jail is created
+with `chroot`. Without `SYS_ADMIN`, the chart sets `--o:mount_jail_tree=false` and Collabora links or copies files
+into each jail instead of bind-mounting them, which is slower to start a document. In a namespace that allows
+`privileged` pods, add `SYS_ADMIN` to `collabora.securityContext.capabilities.add` to use bind mounts.
+
+### Thumbnails
+
+By default, the OpenCloud process generates thumbnails itself. To decode untrusted images away from OpenCloud's
+data and secrets, choose one of:
+
+- `thumbnails.enabled`: the built-in thumbnails service from the OpenCloud image, in its own stateless Deployment.
+- `imagor.enabled`: [imagor](https://github.com/cshum/imagor), which also previews HEIC, HEIF and AVIF images.
+
+### Calendars, Contacts and Collaborative Editing
+
+`radicale.enabled` deploys [Radicale](https://radicale.org) for CalDAV and CardDAV. OpenCloud authenticates the
+requests and forwards `/caldav/`, `/carddav/` and their `/.well-known/` URLs to it, and every user gets a personal
+calendar and address book. The data is kept on its own PVC (`radicale.persistence`).
+
+`yjs.enabled` deploys the [Yjs](https://github.com/opencloud-eu/yjs) server, which lets several people edit the
+same text or Markdown file in the web UI. Browsers connect to it through OpenCloud at `wss://<host>/yjs`.
+
+### Email
+
+Setting `opencloud.smtp.host` starts OpenCloud's notifications service, which emails users about shares and
+other events:
+
+```yaml
+opencloud:
+  smtp:
+    host: smtp.example.com
+    port: 587
+    sender: OpenCloud <cloud@example.com>
+    encryption: starttls
+    existingSecret:
+      name: opencloud-smtp
+```
+
+### Metrics
+
+OpenCloud serves Prometheus metrics on the debug server of its proxy (port 9205). All of its services share the
+same metrics, so one endpoint covers them. `metrics.serviceMonitor.enabled` creates a metrics Service and a
+ServiceMonitor; the main Service never exposes the debug port. Set `metrics.token` to require a bearer token, which
+the ServiceMonitor sends.
+
+`collabora.metrics.serviceMonitor.enabled` scrapes Collabora's `/cool/getMetrics` with its admin credentials.
+
+### Customizing OpenCloud
+
+Every OpenCloud setting is an environment variable, documented per service in the
+[OpenCloud documentation](https://docs.opencloud.eu/docs/dev/server/services/). Set the ones the chart does not
+cover with `extraEnv`; they take precedence over the chart's.
+
+- `opencloud.csp` is the Content Security Policy of the web UI. The origins of Collabora and the OIDC provider are
+  added to it. Add the origins of any web extension that loads external content.
+- `opencloud.extraProxyRoutes` adds routes to OpenCloud's proxy, e.g. to put another service behind its login.
+- `opencloud.configFiles` adds files to `/etc/opencloud`, such as `apps.yaml` for web extensions or a
+  `<service>.yaml` configuration file.
+
+## Limitations
+
+- OpenCloud runs as a single replica. Its embedded services (message queue, search index, user directory) cannot
+  be shared between pods, so the Deployment has no `replicaCount` and uses the `Recreate` strategy. Thumbnails,
+  imagor and Tika can be scaled.
+- The chart does not deploy an OIDC provider, LDAP server, S3 storage, OpenSearch or an SMTP server.
+- Collabora is the only office suite. OnlyOffice and Euro Office are not supported.
+- The data volume and the storage driver must be chosen before the first start; switching later does not move the
+  existing files.
+- Collabora, Radicale and Yjs keep state in memory or on a `ReadWriteOnce` volume and run as a single replica.
+
+{{ template "repo.reference" . }}

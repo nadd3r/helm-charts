@@ -1,0 +1,20 @@
+{{- if .Values.imagor.enabled }}
+{{- $env := list
+  (dict "name" "PORT" "value" "8000")
+  (dict "name" "IMAGOR_UNSAFE" "value" "true")
+  (dict "name" "UPLOAD_LOADER_ENABLE" "value" "true")
+  (dict "name" "UPLOAD_LOADER_MAX_ALLOWED_SIZE" "value" (include "opencloud.envString" .Values.imagor.maxSourceSize))
+  (dict "name" "HTTP_LOADER_DISABLE" "value" "true")
+  (dict "name" "VIPS_MAX_WIDTH" "value" "7680")
+  (dict "name" "VIPS_MAX_HEIGHT" "value" "7680")
+  (dict "name" "VIPS_MAX_ANIMATION_FRAMES" "value" "100")
+}}
+{{- include "opencloud.componentDeployment" (dict
+  "component" "imagor"
+  "values" .Values.imagor
+  "env" $env
+  "ports" (list (dict "name" "http" "containerPort" 8000 "protocol" "TCP"))
+  "volumeMounts" (list (dict "name" "tmp" "mountPath" "/tmp"))
+  "volumes" (list (dict "name" "tmp" "emptyDir" (dict)))
+  "context" $) }}
+{{- end }}

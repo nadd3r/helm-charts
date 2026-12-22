@@ -1,0 +1,27 @@
+{{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) }}
+{{- include "opencloud.pvc" (dict
+  "name" (include "opencloud.claimName" .)
+  "persistence" .Values.persistence
+  "labels" (include "opencloud.componentLabels" (dict "component" "opencloud" "context" $))
+  "context" $) }}
+{{- end }}
+{{- $av := .Values.clamav }}
+{{- if and $av.enabled $av.persistence.enabled (not $av.persistence.existingClaim) }}
+{{- $component := dict "component" "clamav" "context" $ }}
+---
+{{ include "opencloud.pvc" (dict
+  "name" (include "opencloud.componentName" $component)
+  "persistence" $av.persistence
+  "labels" (include "opencloud.componentLabels" $component)
+  "context" $) }}
+{{- end }}
+{{- $r := .Values.radicale }}
+{{- if and $r.enabled $r.persistence.enabled (not $r.persistence.existingClaim) }}
+{{- $component := dict "component" "radicale" "context" $ }}
+---
+{{ include "opencloud.pvc" (dict
+  "name" (include "opencloud.componentName" $component)
+  "persistence" $r.persistence
+  "labels" (include "opencloud.componentLabels" $component)
+  "context" $) }}
+{{- end }}

@@ -1,0 +1,289 @@
+suite: validation
+templates:
+  - templates/validate-features.yaml
+values:
+  - values/base.yaml
+tests:
+  - it: passes with valid values
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires the URL
+    set:
+      opencloud.url: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.url is required"
+
+  - it: requires a URL without a path
+    set:
+      opencloud.url: https://example.com/cloud
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.url must be an http:// or https:// URL without a path"
+
+  - it: requires the IDs
+    set:
+      opencloud.ids.storageUsersMount: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.ids.storageUsersMount is required"
+
+  - it: requires the IDs to be UUIDs
+    set:
+      opencloud.ids.graphApplication: not-a-uuid
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.ids.graphApplication must be a UUID"
+
+  - it: requires the admin user ID with the built-in login
+    set:
+      opencloud.ids.adminUser: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.ids.adminUser is required"
+
+  - it: does not require the admin user with an OIDC provider
+    set:
+      opencloud.ids.adminUser: ""
+      opencloud.idm.adminPassword: ""
+      opencloud.oidc.enabled: true
+      opencloud.oidc.issuer: https://keycloak.example.com/realms/opencloud
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires the internal secrets
+    set:
+      opencloud.secrets.urlSigningSecret: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.secrets.urlSigningSecret is required"
+
+  - it: accepts the internal secrets from an existing Secret
+    set:
+      opencloud.secrets:
+        jwtSecret: ""
+        existingSecret:
+          name: oc-secrets
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires the WOPI secret with Collabora
+    set:
+      opencloud.secrets.wopiSecret: ""
+      collabora.enabled: true
+      collabora.url: https://collabora.example.com
+      collabora.admin.password: collabora-password
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.secrets.wopiSecret is required"
+
+  - it: requires the user directory passwords
+    set:
+      opencloud.idm.revaServicePassword: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.idm.revaServicePassword is required"
+
+  - it: does not require the user directory passwords with an external LDAP server
+    set:
+      opencloud.idm.adminPassword: ""
+      opencloud.idm.servicePassword: ""
+      opencloud.ids.adminUser: ""
+      opencloud.ldap:
+        enabled: true
+        uri: ldaps://ldap.example.com
+        bindDn: cn=opencloud
+        bindPassword: password
+        userBaseDn: ou=users
+        groupBaseDn: ou=groups
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires an LDAP URI
+    set:
+      opencloud.ldap.enabled: true
+      opencloud.ldap.uri: https://ldap.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.ldap.uri must be an ldap:// or ldaps:// URI"
+
+  - it: requires the LDAP base DNs
+    set:
+      opencloud.ldap:
+        enabled: true
+        uri: ldap://ldap
+        bindDn: cn=opencloud
+        bindPassword: password
+        userBaseDn: ou=users
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.ldap.groupBaseDn is required"
+
+  - it: requires the LDAP bind password
+    set:
+      opencloud.ldap:
+        enabled: true
+        uri: ldap://ldap
+        bindDn: cn=opencloud
+        userBaseDn: ou=users
+        groupBaseDn: ou=groups
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.ldap.bindPassword or opencloud.ldap.existingSecret.name is required"
+
+  - it: requires the OIDC issuer
+    set:
+      opencloud.oidc.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.oidc.issuer must be an http:// or https:// URL"
+
+  - it: requires a known role assignment driver
+    set:
+      opencloud.oidc.enabled: true
+      opencloud.oidc.issuer: https://keycloak.example.com
+      opencloud.oidc.roleAssignment.driver: ldap
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.oidc.roleAssignment.driver must be `default` or `oidc`"
+
+  - it: requires complete role mappings
+    set:
+      opencloud.oidc.enabled: true
+      opencloud.oidc.issuer: https://keycloak.example.com
+      opencloud.oidc.roleAssignment.mapping:
+        - roleName: admin
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs a roleName and a claimValue"
+
+  - it: requires LDAP write access to auto-provision users
+    set:
+      opencloud.oidc.enabled: true
+      opencloud.oidc.issuer: https://keycloak.example.com
+      opencloud.ldap:
+        enabled: true
+        uri: ldap://ldap
+        bindDn: cn=opencloud
+        bindPassword: password
+        userBaseDn: ou=users
+        groupBaseDn: ou=groups
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.oidc.autoprovisionAccounts needs write access"
+
+  - it: requires the S3 endpoint, bucket and keys
+    set:
+      opencloud.storage.s3:
+        enabled: true
+        endpoint: https://s3.example.com
+        bucket: opencloud
+        accessKey: key
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.storage.s3 needs accessKey and secretKey"
+
+  - it: requires the S3 bucket
+    set:
+      opencloud.storage.s3:
+        enabled: true
+        endpoint: https://s3.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.storage.s3.bucket is required"
+
+  - it: requires OpenSearch addresses
+    set:
+      opencloud.search.opensearch.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.search.opensearch.addresses needs at least one URL"
+
+  - it: requires an SMTP sender
+    set:
+      opencloud.smtp.host: smtp.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.smtp.sender is required"
+
+  - it: requires a known SMTP encryption
+    set:
+      opencloud.smtp.encryption: tls
+    asserts:
+      - failedTemplate:
+          errorPattern: "opencloud.smtp.encryption must be"
+
+  - it: does not combine thumbnails and imagor
+    set:
+      thumbnails.enabled: true
+      imagor.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "thumbnails.enabled and imagor.enabled cannot both be true"
+
+  - it: requires a known ClamAV scan size mode
+    set:
+      clamav.enabled: true
+      clamav.maxScanSizeMode: full
+    asserts:
+      - failedTemplate:
+          errorPattern: "clamav.maxScanSizeMode must be"
+
+  - it: requires a known infected file handling
+    set:
+      clamav.enabled: true
+      clamav.infectedFileHandling: quarantine
+    asserts:
+      - failedTemplate:
+          errorPattern: "clamav.infectedFileHandling must be"
+
+  - it: requires a valid ClamAV scan size
+    set:
+      clamav.enabled: true
+      clamav.maxScanSize: large
+    asserts:
+      - failedTemplate:
+          errorPattern: "clamav.maxScanSize must be a size"
+
+  - it: requires the Collabora URL
+    set:
+      collabora.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "collabora.url is required"
+
+  - it: requires the Collabora admin password
+    set:
+      collabora.enabled: true
+      collabora.url: https://collabora.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "collabora.admin.username and collabora.admin.password are required"
+
+  - it: requires parentRefs for the Collabora HTTPRoute
+    set:
+      collabora.enabled: true
+      collabora.url: https://collabora.example.com
+      collabora.admin.password: collabora-password
+      collabora.httpRoute.enabled: true
+      collabora.httpRoute.parentRefs: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "collabora.httpRoute.enabled requires at least one entry"
+
+  - it: requires parentRefs for the HTTPRoute
+    set:
+      httpRoute.enabled: true
+      httpRoute.parentRefs: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "httpRoute.enabled requires at least one entry in httpRoute.parentRefs"
+
+  - it: requires extraObjects to be a list
+    set:
+      extraObjects:
+        foo: bar
+    asserts:
+      - failedTemplate:
+          errorPattern: "extraObjects must be a list"

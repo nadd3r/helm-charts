@@ -1,0 +1,3 @@
+{{- if .Values.collabora.enabled }}
+{{- include "opencloud.componentService" (dict "component" "collabora" "values" .Values.collabora "portName" "http" "context" $) }}
+{{- end }}

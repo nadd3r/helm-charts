@@ -1,0 +1,1882 @@
+# Default values for opencloud.
+# Every value is documented in the chart README, grouped by section.
+#
+# The chart runs OpenCloud as a single Deployment: one `opencloud server` process with all of its services. The
+# optional services (thumbnails, imagor, Tika, ClamAV, Collabora, Radicale and Yjs) each run in their own
+# Deployment, with a Service OpenCloud connects to. External systems (OIDC provider, LDAP, S3, OpenSearch, SMTP)
+# are never deployed by the chart: configure them under `opencloud` to use them.
+
+# -- Override the chart name.
+# @section -- Common
+nameOverride: ""
+# -- Override the fully qualified app name.
+# @section -- Common
+fullnameOverride: ""
+# -- Labels added to every resource (templated).
+# @section -- Common
+commonLabels: {}
+# -- Annotations added to every resource (templated).
+# @section -- Common
+commonAnnotations: {}
+# -- Extra Kubernetes manifests to deploy alongside the chart (templated).
+# @section -- Common
+extraObjects: []
+#  - apiVersion: v1
+#    kind: ConfigMap
+#    metadata:
+#      name: example
+#    data:
+#      key: value
+
+# -- Deployment update strategy. OpenCloud runs as a single replica that holds locks on its data volume, so the
+# old pod must stop before the new one starts.
+# @section -- Deployment
+strategy:
+  type: Recreate
+# -- Annotations added to the Deployment (templated).
+# @section -- Deployment
+deploymentAnnotations: {}
+
+image:
+  # -- Image repository. `opencloudeu/opencloud-rolling` publishes the community releases. The stable
+  # `opencloudeu/opencloud` releases after 9.1.2 are only available to OpenCloud customers.
+  # @section -- Image
+  repository: opencloudeu/opencloud-rolling
+  # -- Image tag. Defaults to the chart `appVersion`. Also used by the thumbnails Deployment.
+  # @section -- Image
+  tag: ""
+  # -- Image pull policy.
+  # @section -- Image
+  pullPolicy: IfNotPresent
+# -- Secrets for pulling images from a private registry, e.g. `[{name: regcred}]`. Used by every Deployment.
+# @section -- Image
+imagePullSecrets: []
+
+serviceAccount:
+  # -- Create a ServiceAccount, used by every Deployment.
+  # @section -- Service Account
+  create: false
+  # -- Automatically mount the ServiceAccount's API credentials.
+  # @section -- Service Account
+  automount: false
+  # -- Annotations added to the ServiceAccount (templated).
+  # @section -- Service Account
+  annotations: {}
+  # -- ServiceAccount name. Generated from the fullname template when empty and `create` is true.
+  # @section -- Service Account
+  name: ""
+
+# -- Annotations added to the OpenCloud pod (templated).
+# @section -- Pod
+podAnnotations: {}
+# -- Labels added to the OpenCloud pod (templated).
+# @section -- Pod
+podLabels: {}
+# -- OpenCloud pod security context. The OpenCloud image runs as UID and GID 1000.
+# @section -- Pod
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+# -- Priority class for the OpenCloud pod.
+# @section -- Pod
+priorityClassName: ""
+# -- Pod DNS policy (templated).
+# @section -- Pod
+dnsPolicy: ""
+# -- Pod DNS config (templated).
+# @section -- Pod
+dnsConfig: {}
+# -- Init containers added to the OpenCloud pod (templated).
+# @section -- Pod
+initContainers: []
+# -- Extra volumes added to the OpenCloud pod (templated).
+# @section -- Pod
+extraVolumes: []
+#  - name: ldap-ca
+#    secret:
+#      secretName: ldap-ca
+
+# -- OpenCloud container security context.
+# @section -- Container
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+# -- OpenCloud container resource requests and limits.
+# @section -- Container
+resources: {}
+#  requests:
+#    cpu: 250m
+#    memory: 512Mi
+#  limits:
+#    memory: 2Gi
+# -- OpenCloud liveness probe. It uses the health endpoint of the debug server on port 9205.
+# @section -- Container
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: debug
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 6
+# -- OpenCloud readiness probe. `/readyz` also checks that the embedded NATS server is reachable.
+# @section -- Container
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: debug
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+# -- OpenCloud startup probe. Allows up to 5 minutes for the first start.
+# @section -- Container
+startupProbe:
+  httpGet:
+    path: /healthz
+    port: debug
+  periodSeconds: 5
+  timeoutSeconds: 5
+  failureThreshold: 60
+# -- Extra environment variables (templated). They take precedence over the variables set by the chart. Every
+# OpenCloud setting can be set this way, see https://docs.opencloud.eu/docs/dev/server/services/.
+# @section -- Container
+extraEnv: []
+#  - name: OC_LOG_LEVEL
+#    value: debug
+# -- Extra environment variable sources (templated).
+# @section -- Container
+extraEnvFrom: []
+# -- Extra volume mounts added to the OpenCloud container (templated).
+# @section -- Container
+extraVolumeMounts: []
+#  - name: ldap-ca
+#    mountPath: /etc/ssl/ldap
+#    readOnly: true
+
+# -- Node labels for pod assignment. Also used by the optional services unless they set their own.
+# @section -- Scheduling
+nodeSelector: {}
+# -- Tolerations for pod assignment. Also used by the optional services unless they set their own.
+# @section -- Scheduling
+tolerations: []
+# -- Affinity rules for pod assignment (templated). Also used by the optional services unless they set their own.
+# @section -- Scheduling
+affinity: {}
+# -- Topology spread constraints for the OpenCloud pod (templated). Not inherited by the optional services.
+# @section -- Scheduling
+topologySpreadConstraints: []
+
+service:
+  # -- OpenCloud Service type.
+  # @section -- Networking
+  type: ClusterIP
+  # -- OpenCloud Service port. The OpenCloud proxy listens on port 9200 and serves the web UI, the APIs, WebDAV
+  # and the WOPI endpoints.
+  # @section -- Networking
+  port: 9200
+  # -- Annotations added to the OpenCloud Service (templated).
+  # @section -- Networking
+  annotations: {}
+
+ingress:
+  # -- Create an Ingress for OpenCloud. Its host must match `opencloud.url`.
+  # @section -- Networking
+  enabled: false
+  # -- IngressClass name.
+  # @section -- Networking
+  className: ""
+  # -- Annotations added to the Ingress (templated). Raise the request body limit of your controller so large
+  # files can be uploaded, e.g. `nginx.ingress.kubernetes.io/proxy-body-size: "0"`.
+  # @section -- Networking
+  annotations: {}
+  #  cert-manager.io/cluster-issuer: letsencrypt
+  #  nginx.ingress.kubernetes.io/proxy-body-size: "0"
+  # -- Ingress hosts and paths.
+  # @section -- Networking
+  hosts:
+    - host: cloud.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  # -- Ingress TLS configuration.
+  # @section -- Networking
+  tls: []
+  #  - secretName: opencloud-tls
+  #    hosts:
+  #      - cloud.example.com
+
+# Requires the Gateway API CRDs and a Gateway controller (see https://gateway-api.sigs.k8s.io/guides/).
+httpRoute:
+  # -- Create a Gateway API HTTPRoute for OpenCloud. Its hostname must match `opencloud.url`.
+  # @section -- Networking
+  enabled: false
+  # -- Annotations added to the HTTPRoute (templated).
+  # @section -- Networking
+  annotations: {}
+  # -- Gateways the HTTPRoute is attached to.
+  # @section -- Networking
+  parentRefs:
+    - name: gateway
+      sectionName: https
+      # namespace: default
+  # -- Hostnames matched by the HTTPRoute.
+  # @section -- Networking
+  hostnames:
+    - cloud.example.com
+  # -- HTTPRoute rules. Each rule is routed to the OpenCloud Service.
+  # @section -- Networking
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+
+persistence:
+  # -- Persist the OpenCloud data directory (`/var/lib/opencloud`): files, the built-in user directory and login
+  # keys, the search index and the embedded NATS stream. When disabled, an emptyDir is used and all data is lost
+  # when the pod is replaced.
+  # @section -- Persistence
+  enabled: true
+  # -- Use an existing PVC instead of creating one.
+  # @section -- Persistence
+  existingClaim: ""
+  # -- StorageClass for the PVC. Empty uses the cluster default.
+  # @section -- Persistence
+  storageClass: ""
+  # -- PVC access mode.
+  # @section -- Persistence
+  accessMode: ReadWriteOnce
+  # -- PVC size. With S3 storage (`opencloud.storage.s3`) only metadata is kept here.
+  # @section -- Persistence
+  size: 10Gi
+  # -- Keep the PVC when the release is uninstalled (`helm.sh/resource-policy: keep`).
+  # @section -- Persistence
+  keep: true
+  # -- Annotations added to the PVC (templated).
+  # @section -- Persistence
+  annotations: {}
+
+# OpenCloud serves Prometheus metrics on the debug server of its proxy service (port 9205). In a single process,
+# every service shares the same metrics, so one endpoint covers all of them.
+metrics:
+  token:
+    # -- Bearer token that protects `/metrics` (`PROXY_DEBUG_TOKEN`). When empty, `/metrics` is open to anything
+    # that can reach port 9205. Ignored when `existingSecret.name` is set.
+    # @section -- Metrics
+    value: ""
+    existingSecret:
+      # -- Use an existing Secret for the metrics token.
+      # @section -- Metrics
+      name: ""
+      # -- Key in the existing Secret holding the metrics token.
+      # @section -- Metrics
+      key: PROXY_DEBUG_TOKEN
+  service:
+    # -- Create a Service for the metrics endpoint. Always created when `metrics.serviceMonitor.enabled` is true.
+    # @section -- Metrics
+    enabled: false
+    # -- Metrics Service type.
+    # @section -- Metrics
+    type: ClusterIP
+    # -- Metrics Service port.
+    # @section -- Metrics
+    port: 9205
+    # -- Annotations added to the metrics Service (templated).
+    # @section -- Metrics
+    annotations: {}
+  serviceMonitor:
+    # -- Create a Prometheus Operator ServiceMonitor. When a metrics token is set, it is sent as a bearer token.
+    # @section -- Metrics
+    enabled: false
+    # -- Namespace for the ServiceMonitor. Defaults to the release namespace.
+    # @section -- Metrics
+    namespace: ""
+    # -- Extra labels, e.g. to match your Prometheus `serviceMonitorSelector`.
+    # @section -- Metrics
+    labels: {}
+    # -- Annotations added to the ServiceMonitor (templated).
+    # @section -- Metrics
+    annotations: {}
+    # -- Scrape interval.
+    # @section -- Metrics
+    interval: 30s
+    # -- Scrape timeout.
+    # @section -- Metrics
+    scrapeTimeout: 10s
+    # -- Relabelings applied before scraping.
+    # @section -- Metrics
+    relabelings: []
+    # -- Relabelings applied to scraped samples.
+    # @section -- Metrics
+    metricRelabelings: []
+
+# Thumbnails in a separate Deployment, running the built-in `opencloud thumbnails server` from the OpenCloud image.
+# Decoding untrusted images then happens without access to OpenCloud's secrets and data. It has no
+# authentication, so it is only ever reachable inside the cluster. When neither this nor `imagor` is enabled,
+# thumbnails are generated inside the OpenCloud process.
+thumbnails:
+  # -- Run the thumbnails service in its own Deployment. Cannot be combined with `imagor.enabled`.
+  # @section -- Thumbnails
+  enabled: false
+  # -- Number of thumbnails replicas. The service is stateless.
+  # @section -- Thumbnails Deployment
+  replicaCount: 1
+  # -- Deployment update strategy.
+  # @section -- Thumbnails Deployment
+  strategy:
+    type: RollingUpdate
+  # -- Annotations added to the Deployment (templated).
+  # @section -- Thumbnails Deployment
+  deploymentAnnotations: {}
+
+  # -- Annotations added to the pod (templated).
+  # @section -- Thumbnails Pod
+  podAnnotations: {}
+  # -- Labels added to the pod (templated).
+  # @section -- Thumbnails Pod
+  podLabels: {}
+  # -- Pod security context.
+  # @section -- Thumbnails Pod
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Priority class for the pod.
+  # @section -- Thumbnails Pod
+  priorityClassName: ""
+  # -- Extra volumes added to the pod (templated).
+  # @section -- Thumbnails Pod
+  extraVolumes: []
+
+  # -- Container security context.
+  # @section -- Thumbnails Container
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+  # -- Container resource requests and limits.
+  # @section -- Thumbnails Container
+  resources: {}
+  # -- Container liveness probe, on the debug server (port 9189).
+  # @section -- Thumbnails Container
+  livenessProbe:
+    httpGet:
+      path: /healthz
+      port: debug
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  # -- Container readiness probe.
+  # @section -- Thumbnails Container
+  readinessProbe:
+    httpGet:
+      path: /readyz
+      port: debug
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Container startup probe.
+  # @section -- Thumbnails Container
+  startupProbe: {}
+  # -- Extra environment variables (templated).
+  # @section -- Thumbnails Container
+  extraEnv: []
+  # -- Extra environment variable sources (templated).
+  # @section -- Thumbnails Container
+  extraEnvFrom: []
+  # -- Extra volume mounts added to the container (templated).
+  # @section -- Thumbnails Container
+  extraVolumeMounts: []
+
+  # -- Node labels for pod assignment. Overrides the top-level `nodeSelector`.
+  # @section -- Thumbnails Scheduling
+  nodeSelector: {}
+  # -- Tolerations for pod assignment. Overrides the top-level `tolerations`.
+  # @section -- Thumbnails Scheduling
+  tolerations: []
+  # -- Affinity rules for pod assignment (templated). Overrides the top-level `affinity`.
+  # @section -- Thumbnails Scheduling
+  affinity: {}
+  # -- Topology spread constraints for the pod (templated).
+  # @section -- Thumbnails Scheduling
+  topologySpreadConstraints: []
+
+  service:
+    # -- Service type.
+    # @section -- Thumbnails Service
+    type: ClusterIP
+    # -- Service port. The container listens on port 9186.
+    # @section -- Thumbnails Service
+    port: 9186
+    # -- Annotations added to the Service (templated).
+    # @section -- Thumbnails Service
+    annotations: {}
+
+# imagor (https://github.com/cshum/imagor) generates thumbnails instead of the built-in service. It also previews
+# HEIC, HEIF and AVIF images.
+imagor:
+  # -- Generate thumbnails with imagor. Cannot be combined with `thumbnails.enabled`.
+  # @section -- imagor
+  enabled: false
+  # -- Extra image types OpenCloud sends to imagor (`OC_THUMBNAILS_ADDITIONAL_SOURCE_TYPES`).
+  # @section -- imagor
+  additionalSourceTypes:
+    - image/heic
+    - image/heif
+    - image/avif
+    - image/heic-sequence
+    - image/heif-sequence
+  # -- Largest image imagor accepts, in bytes (`UPLOAD_LOADER_MAX_ALLOWED_SIZE`).
+  # @section -- imagor
+  maxSourceSize: 50000000
+  # -- Number of imagor replicas. The service is stateless.
+  # @section -- imagor Deployment
+  replicaCount: 1
+  # -- Deployment update strategy.
+  # @section -- imagor Deployment
+  strategy:
+    type: RollingUpdate
+  # -- Annotations added to the Deployment (templated).
+  # @section -- imagor Deployment
+  deploymentAnnotations: {}
+
+  image:
+    # -- Image repository. Use `shumc/imagor-magick` for more input formats.
+    # @section -- imagor Image
+    repository: shumc/imagor
+    # -- Image tag.
+    # @section -- imagor Image
+    tag: "1.10.7"
+    # -- Image pull policy.
+    # @section -- imagor Image
+    pullPolicy: IfNotPresent
+
+  # -- Annotations added to the pod (templated).
+  # @section -- imagor Pod
+  podAnnotations: {}
+  # -- Labels added to the pod (templated).
+  # @section -- imagor Pod
+  podLabels: {}
+  # -- Pod security context.
+  # @section -- imagor Pod
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Priority class for the pod.
+  # @section -- imagor Pod
+  priorityClassName: ""
+  # -- Extra volumes added to the pod (templated).
+  # @section -- imagor Pod
+  extraVolumes: []
+
+  # -- Container security context.
+  # @section -- imagor Container
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+  # -- Container resource requests and limits.
+  # @section -- imagor Container
+  resources: {}
+  # -- Container liveness probe.
+  # @section -- imagor Container
+  livenessProbe:
+    httpGet:
+      path: /healthcheck
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  # -- Container readiness probe.
+  # @section -- imagor Container
+  readinessProbe:
+    httpGet:
+      path: /healthcheck
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Container startup probe.
+  # @section -- imagor Container
+  startupProbe: {}
+  # -- Extra environment variables (templated). See https://github.com/cshum/imagor#configuration.
+  # @section -- imagor Container
+  extraEnv: []
+  # -- Extra environment variable sources (templated).
+  # @section -- imagor Container
+  extraEnvFrom: []
+  # -- Extra volume mounts added to the container (templated).
+  # @section -- imagor Container
+  extraVolumeMounts: []
+
+  # -- Node labels for pod assignment. Overrides the top-level `nodeSelector`.
+  # @section -- imagor Scheduling
+  nodeSelector: {}
+  # -- Tolerations for pod assignment. Overrides the top-level `tolerations`.
+  # @section -- imagor Scheduling
+  tolerations: []
+  # -- Affinity rules for pod assignment (templated). Overrides the top-level `affinity`.
+  # @section -- imagor Scheduling
+  affinity: {}
+  # -- Topology spread constraints for the pod (templated).
+  # @section -- imagor Scheduling
+  topologySpreadConstraints: []
+
+  service:
+    # -- Service type.
+    # @section -- imagor Service
+    type: ClusterIP
+    # -- Service port. The container listens on port 8000.
+    # @section -- imagor Service
+    port: 8000
+    # -- Annotations added to the Service (templated).
+    # @section -- imagor Service
+    annotations: {}
+
+# Apache Tika (https://tika.apache.org) extracts text from documents for full-text search.
+tika:
+  # -- Deploy Tika and enable full-text search.
+  # @section -- Tika
+  enabled: false
+  # -- Number of Tika replicas. The service is stateless.
+  # @section -- Tika Deployment
+  replicaCount: 1
+  # -- Deployment update strategy.
+  # @section -- Tika Deployment
+  strategy:
+    type: RollingUpdate
+  # -- Annotations added to the Deployment (templated).
+  # @section -- Tika Deployment
+  deploymentAnnotations: {}
+
+  image:
+    # -- Image repository.
+    # @section -- Tika Image
+    repository: apache/tika
+    # -- Image tag. Append `-full` for OCR and more formats, at the cost of a much larger image.
+    # @section -- Tika Image
+    tag: "4.2.0"
+    # -- Image pull policy.
+    # @section -- Tika Image
+    pullPolicy: IfNotPresent
+
+  # -- Annotations added to the pod (templated).
+  # @section -- Tika Pod
+  podAnnotations: {}
+  # -- Labels added to the pod (templated).
+  # @section -- Tika Pod
+  podLabels: {}
+  # -- Pod security context. The Tika image runs as UID 35002.
+  # @section -- Tika Pod
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 35002
+    runAsGroup: 35002
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Priority class for the pod.
+  # @section -- Tika Pod
+  priorityClassName: ""
+  # -- Extra volumes added to the pod (templated).
+  # @section -- Tika Pod
+  extraVolumes: []
+
+  # -- Container security context.
+  # @section -- Tika Container
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+  # -- Container resource requests and limits. Tika is a Java application; give it at least 1Gi of memory.
+  # @section -- Tika Container
+  resources: {}
+  #  requests:
+  #    cpu: 250m
+  #    memory: 1Gi
+  #  limits:
+  #    memory: 2Gi
+  # -- Container liveness probe.
+  # @section -- Tika Container
+  livenessProbe:
+    httpGet:
+      path: /tika
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  # -- Container readiness probe.
+  # @section -- Tika Container
+  readinessProbe:
+    httpGet:
+      path: /tika
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Container startup probe.
+  # @section -- Tika Container
+  startupProbe:
+    httpGet:
+      path: /tika
+      port: http
+    periodSeconds: 5
+    timeoutSeconds: 5
+    failureThreshold: 30
+  # -- Extra environment variables (templated).
+  # @section -- Tika Container
+  extraEnv: []
+  # -- Extra environment variable sources (templated).
+  # @section -- Tika Container
+  extraEnvFrom: []
+  # -- Extra volume mounts added to the container (templated).
+  # @section -- Tika Container
+  extraVolumeMounts: []
+
+  # -- Node labels for pod assignment. Overrides the top-level `nodeSelector`.
+  # @section -- Tika Scheduling
+  nodeSelector: {}
+  # -- Tolerations for pod assignment. Overrides the top-level `tolerations`.
+  # @section -- Tika Scheduling
+  tolerations: []
+  # -- Affinity rules for pod assignment (templated). Overrides the top-level `affinity`.
+  # @section -- Tika Scheduling
+  affinity: {}
+  # -- Topology spread constraints for the pod (templated).
+  # @section -- Tika Scheduling
+  topologySpreadConstraints: []
+
+  service:
+    # -- Service type.
+    # @section -- Tika Service
+    type: ClusterIP
+    # -- Service port. The container listens on port 9998.
+    # @section -- Tika Service
+    port: 9998
+    # -- Annotations added to the Service (templated).
+    # @section -- Tika Service
+    annotations: {}
+
+# ClamAV (https://www.clamav.net) scans uploaded files. Enables OpenCloud's antivirus service and adds a virus
+# scan to the postprocessing of every upload.
+clamav:
+  # -- Deploy ClamAV and scan uploads for viruses.
+  # @section -- ClamAV
+  enabled: false
+  # -- Largest part of a file that is scanned (`ANTIVIRUS_MAX_SCAN_SIZE`). ClamAV's `StreamMaxLength` is set to
+  # match.
+  # @section -- ClamAV
+  maxScanSize: 100MB
+  # -- What to do with files larger than `maxScanSize` (`ANTIVIRUS_MAX_SCAN_SIZE_MODE`): `partial` scans the first
+  # `maxScanSize` bytes, `skip` does not scan them.
+  # @section -- ClamAV
+  maxScanSizeMode: partial
+  # -- What to do with infected files (`ANTIVIRUS_INFECTED_FILE_HANDLING`): `delete`, `abort` (keep the file but
+  # block access) or `continue` (only log).
+  # @section -- ClamAV
+  infectedFileHandling: abort
+  # -- Number of concurrent scans (`ANTIVIRUS_WORKERS`).
+  # @section -- ClamAV
+  workers: 1
+  # -- Deployment update strategy. ClamAV runs as a single replica.
+  # @section -- ClamAV Deployment
+  strategy:
+    type: Recreate
+  # -- Annotations added to the Deployment (templated).
+  # @section -- ClamAV Deployment
+  deploymentAnnotations: {}
+
+  image:
+    # -- Image repository.
+    # @section -- ClamAV Image
+    repository: clamav/clamav
+    # -- Image tag.
+    # @section -- ClamAV Image
+    tag: "1.5.5"
+    # -- Image pull policy.
+    # @section -- ClamAV Image
+    pullPolicy: IfNotPresent
+
+  # -- Annotations added to the pod (templated).
+  # @section -- ClamAV Pod
+  podAnnotations: {}
+  # -- Labels added to the pod (templated).
+  # @section -- ClamAV Pod
+  podLabels: {}
+  # -- Pod security context. The ClamAV image starts as root and drops to the `clamav` user (UID 100).
+  # @section -- ClamAV Pod
+  podSecurityContext:
+    fsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Priority class for the pod.
+  # @section -- ClamAV Pod
+  priorityClassName: ""
+  # -- Extra volumes added to the pod (templated).
+  # @section -- ClamAV Pod
+  extraVolumes: []
+
+  # -- Container security context.
+  # @section -- ClamAV Container
+  securityContext: {}
+  # -- Container resource requests and limits. ClamAV keeps its signature database in memory and needs at least
+  # 1.5Gi, double that while it reloads the database.
+  # @section -- ClamAV Container
+  resources: {}
+  #  requests:
+  #    cpu: 100m
+  #    memory: 1536Mi
+  #  limits:
+  #    memory: 3Gi
+  # -- Container liveness probe.
+  # @section -- ClamAV Container
+  livenessProbe:
+    tcpSocket:
+      port: clamd
+    periodSeconds: 30
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Container readiness probe.
+  # @section -- ClamAV Container
+  readinessProbe:
+    tcpSocket:
+      port: clamd
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Container startup probe. Allows up to 10 minutes to download the signature database on the first start.
+  # @section -- ClamAV Container
+  startupProbe:
+    tcpSocket:
+      port: clamd
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 60
+  # -- Extra environment variables (templated), e.g. `CLAMD_CONF_*` and `FRESHCLAM_CONF_*` settings.
+  # @section -- ClamAV Container
+  extraEnv: []
+  # -- Extra environment variable sources (templated).
+  # @section -- ClamAV Container
+  extraEnvFrom: []
+  # -- Extra volume mounts added to the container (templated).
+  # @section -- ClamAV Container
+  extraVolumeMounts: []
+
+  # -- Node labels for pod assignment. Overrides the top-level `nodeSelector`.
+  # @section -- ClamAV Scheduling
+  nodeSelector: {}
+  # -- Tolerations for pod assignment. Overrides the top-level `tolerations`.
+  # @section -- ClamAV Scheduling
+  tolerations: []
+  # -- Affinity rules for pod assignment (templated). Overrides the top-level `affinity`.
+  # @section -- ClamAV Scheduling
+  affinity: {}
+  # -- Topology spread constraints for the pod (templated).
+  # @section -- ClamAV Scheduling
+  topologySpreadConstraints: []
+
+  service:
+    # -- Service type.
+    # @section -- ClamAV Service
+    type: ClusterIP
+    # -- Service port. clamd listens on port 3310.
+    # @section -- ClamAV Service
+    port: 3310
+    # -- Annotations added to the Service (templated).
+    # @section -- ClamAV Service
+    annotations: {}
+
+  persistence:
+    # -- Persist the signature database (`/var/lib/clamav`), so it is not downloaded again on every restart.
+    # @section -- ClamAV Persistence
+    enabled: false
+    # -- Use an existing PVC instead of creating one.
+    # @section -- ClamAV Persistence
+    existingClaim: ""
+    # -- StorageClass for the PVC. Empty uses the cluster default.
+    # @section -- ClamAV Persistence
+    storageClass: ""
+    # -- PVC access mode.
+    # @section -- ClamAV Persistence
+    accessMode: ReadWriteOnce
+    # -- PVC size.
+    # @section -- ClamAV Persistence
+    size: 2Gi
+    # -- Annotations added to the PVC (templated).
+    # @section -- ClamAV Persistence
+    annotations: {}
+
+# Collabora Online (https://www.collaboraonline.com) edits office documents in the browser. Enables OpenCloud's
+# collaboration (WOPI) service, which is served by OpenCloud on `opencloud.url` under `/wopi`. Browsers load
+# Collabora from its own URL, so it needs its own hostname, Ingress or HTTPRoute.
+collabora:
+  # -- Deploy Collabora Online.
+  # @section -- Collabora
+  enabled: false
+  # -- Public URL of Collabora, e.g. `https://collabora.example.com` (`COLLABORATION_APP_ADDR`). OpenCloud also
+  # fetches the WOPI discovery from this URL, so it must be reachable from the OpenCloud pod. Required.
+  # @section -- Collabora
+  url: ""
+  # -- Allow OpenCloud to connect to Collabora with an untrusted TLS certificate (`COLLABORATION_APP_INSECURE`).
+  # @section -- Collabora
+  insecure: false
+  # -- Add the "Can view (secure)" share role, which opens documents read-only in Collabora with a watermark
+  # (`FRONTEND_APP_HANDLER_SECURE_VIEW_APP_ADDR`, `GRAPH_AVAILABLE_ROLES`).
+  # @section -- Collabora
+  secureView: true
+  # -- Enable Collabora's home mode (`home_mode.enable`), which lifts the user limits of CODE for personal use.
+  # @section -- Collabora
+  homeMode: false
+  # -- Extra `coolwsd` settings added to `extra_params`, e.g. `--o:logging.level=warning`.
+  # @section -- Collabora
+  extraParams: []
+  admin:
+    # -- Username of the Collabora admin console (`/browser/dist/admin/admin.html`). Also used to scrape metrics.
+    # Ignored when `existingSecret.name` is set.
+    # @section -- Collabora
+    username: admin
+    # -- Password of the Collabora admin console. Required unless `existingSecret.name` is set.
+    # @section -- Collabora
+    password: ""
+    existingSecret:
+      # -- Use an existing Secret for the admin credentials.
+      # @section -- Collabora
+      name: ""
+      # -- Key in the existing Secret holding the username.
+      # @section -- Collabora
+      usernameKey: username
+      # -- Key in the existing Secret holding the password.
+      # @section -- Collabora
+      passwordKey: password
+  # Collabora signs its requests to OpenCloud with the WOPI proof key, and OpenCloud rejects unsigned requests.
+  proofKey:
+    existingSecret:
+      # -- Existing Secret holding the WOPI proof key, an RSA private key in PEM format, e.g. from
+      # `openssl genrsa -traditional 4096`. When empty, an init container generates a new key in an emptyDir every
+      # time the pod starts, as the upstream Docker Compose setup does; documents that are open at that moment must
+      # be reloaded.
+      # @section -- Collabora
+      name: ""
+      # -- Key in the existing Secret holding the proof key.
+      # @section -- Collabora
+      key: proof_key
+    generator:
+      image:
+        # -- Image of the init container that generates the proof key when `existingSecret.name` is empty. It
+        # runs `openssl genrsa`.
+        # @section -- Collabora
+        repository: alpine/openssl
+        # -- Image tag.
+        # @section -- Collabora
+        tag: "3.5.10"
+        # -- Image pull policy.
+        # @section -- Collabora
+        pullPolicy: IfNotPresent
+  # -- Deployment update strategy. Collabora keeps open documents in memory, so it runs as a single replica.
+  # @section -- Collabora Deployment
+  strategy:
+    type: Recreate
+  # -- Annotations added to the Deployment (templated).
+  # @section -- Collabora Deployment
+  deploymentAnnotations: {}
+
+  image:
+    # -- Image repository.
+    # @section -- Collabora Image
+    repository: collabora/code
+    # -- Image tag.
+    # @section -- Collabora Image
+    tag: "26.04.6.2.1"
+    # -- Image pull policy.
+    # @section -- Collabora Image
+    pullPolicy: IfNotPresent
+
+  # -- Annotations added to the pod (templated).
+  # @section -- Collabora Pod
+  podAnnotations: {}
+  # -- Labels added to the pod (templated).
+  # @section -- Collabora Pod
+  podLabels: {}
+  # -- Pod security context. The Collabora image runs as the `cool` user (UID 1001).
+  # @section -- Collabora Pod
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1001
+    runAsGroup: 1001
+    fsGroup: 1001
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Priority class for the pod.
+  # @section -- Collabora Pod
+  priorityClassName: ""
+  # -- Extra volumes added to the pod (templated), e.g. extra fonts.
+  # @section -- Collabora Pod
+  extraVolumes: []
+
+  # -- Container security context. Collabora's `coolforkit-caps` helper builds a chroot jail for each document
+  # with the `CHOWN`, `FOWNER` and `SYS_CHROOT` capabilities, which the Pod Security `baseline` profile allows. It
+  # gets them through file capabilities, so privilege escalation must stay allowed. Add `SYS_ADMIN` (only allowed
+  # in `privileged` namespaces) to let Collabora bind-mount its jails instead of copying them; without it, the
+  # chart sets `mount_jail_tree=false`. Without any of them, Collabora falls back to a less isolated landlock jail.
+  # @section -- Collabora Container
+  securityContext:
+    capabilities:
+      drop:
+        - ALL
+      add:
+        - CHOWN
+        - FOWNER
+        - SYS_CHROOT
+  # -- Container resource requests and limits.
+  # @section -- Collabora Container
+  resources: {}
+  #  requests:
+  #    cpu: 500m
+  #    memory: 1Gi
+  #  limits:
+  #    memory: 4Gi
+  # -- Container liveness probe.
+  # @section -- Collabora Container
+  livenessProbe:
+    httpGet:
+      path: /
+      port: http
+    periodSeconds: 15
+    timeoutSeconds: 10
+    failureThreshold: 5
+  # -- Container readiness probe.
+  # @section -- Collabora Container
+  readinessProbe:
+    httpGet:
+      path: /
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Container startup probe.
+  # @section -- Collabora Container
+  startupProbe:
+    httpGet:
+      path: /
+      port: http
+    periodSeconds: 5
+    timeoutSeconds: 5
+    failureThreshold: 60
+  # -- Extra environment variables (templated).
+  # @section -- Collabora Container
+  extraEnv: []
+  # -- Extra environment variable sources (templated).
+  # @section -- Collabora Container
+  extraEnvFrom: []
+  # -- Extra volume mounts added to the container (templated).
+  # @section -- Collabora Container
+  extraVolumeMounts: []
+
+  # -- Node labels for pod assignment. Overrides the top-level `nodeSelector`.
+  # @section -- Collabora Scheduling
+  nodeSelector: {}
+  # -- Tolerations for pod assignment. Overrides the top-level `tolerations`.
+  # @section -- Collabora Scheduling
+  tolerations: []
+  # -- Affinity rules for pod assignment (templated). Overrides the top-level `affinity`.
+  # @section -- Collabora Scheduling
+  affinity: {}
+  # -- Topology spread constraints for the pod (templated).
+  # @section -- Collabora Scheduling
+  topologySpreadConstraints: []
+
+  service:
+    # -- Service type.
+    # @section -- Collabora Service
+    type: ClusterIP
+    # -- Service port. The container listens on port 9980.
+    # @section -- Collabora Service
+    port: 9980
+    # -- Annotations added to the Service (templated).
+    # @section -- Collabora Service
+    annotations: {}
+
+  ingress:
+    # -- Create an Ingress for Collabora. Its host must match `collabora.url`.
+    # @section -- Collabora Networking
+    enabled: false
+    # -- IngressClass name.
+    # @section -- Collabora Networking
+    className: ""
+    # -- Annotations added to the Ingress (templated). Collabora uses WebSockets, so raise the read timeout of
+    # your controller, e.g. `nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"`.
+    # @section -- Collabora Networking
+    annotations: {}
+    # -- Ingress hosts and paths.
+    # @section -- Collabora Networking
+    hosts:
+      - host: collabora.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+    # -- Ingress TLS configuration.
+    # @section -- Collabora Networking
+    tls: []
+
+  httpRoute:
+    # -- Create a Gateway API HTTPRoute for Collabora. Its hostname must match `collabora.url`.
+    # @section -- Collabora Networking
+    enabled: false
+    # -- Annotations added to the HTTPRoute (templated).
+    # @section -- Collabora Networking
+    annotations: {}
+    # -- Gateways the HTTPRoute is attached to.
+    # @section -- Collabora Networking
+    parentRefs:
+      - name: gateway
+        sectionName: https
+    # -- Hostnames matched by the HTTPRoute.
+    # @section -- Collabora Networking
+    hostnames:
+      - collabora.example.com
+    # -- HTTPRoute rules. Each rule is routed to the Collabora Service.
+    # @section -- Collabora Networking
+    rules:
+      - matches:
+          - path:
+              type: PathPrefix
+              value: /
+
+  metrics:
+    serviceMonitor:
+      # -- Create a Prometheus Operator ServiceMonitor for Collabora's `/cool/getMetrics` endpoint. It logs in with
+      # the admin credentials.
+      # @section -- Collabora Metrics
+      enabled: false
+      # -- Namespace for the ServiceMonitor. Defaults to the release namespace.
+      # @section -- Collabora Metrics
+      namespace: ""
+      # -- Extra labels, e.g. to match your Prometheus `serviceMonitorSelector`.
+      # @section -- Collabora Metrics
+      labels: {}
+      # -- Annotations added to the ServiceMonitor (templated).
+      # @section -- Collabora Metrics
+      annotations: {}
+      # -- Scrape interval.
+      # @section -- Collabora Metrics
+      interval: 30s
+      # -- Scrape timeout.
+      # @section -- Collabora Metrics
+      scrapeTimeout: 10s
+      # -- Relabelings applied before scraping.
+      # @section -- Collabora Metrics
+      relabelings: []
+      # -- Relabelings applied to scraped samples.
+      # @section -- Collabora Metrics
+      metricRelabelings: []
+
+# Radicale (https://radicale.org) adds calendars and address books (CalDAV and CardDAV). OpenCloud authenticates the
+# requests and forwards `/caldav/`, `/carddav/` and their `/.well-known/` URLs to Radicale, so it needs no
+# Ingress of its own.
+radicale:
+  # -- Deploy Radicale and route CalDAV and CardDAV through OpenCloud.
+  # @section -- Radicale
+  enabled: false
+  # -- Radicale configuration file (`/etc/radicale/config`). When empty, the chart renders one that listens on
+  # port 5232, trusts the user OpenCloud forwards in `X-Remote-User`, and creates a personal calendar and address
+  # book for every user. Keep `[auth] type = http_x_remote_user` if you replace it.
+  # @section -- Radicale
+  config: ""
+  # -- Deployment update strategy. Radicale runs as a single replica.
+  # @section -- Radicale Deployment
+  strategy:
+    type: Recreate
+  # -- Annotations added to the Deployment (templated).
+  # @section -- Radicale Deployment
+  deploymentAnnotations: {}
+
+  image:
+    # -- Image repository.
+    # @section -- Radicale Image
+    repository: opencloudeu/radicale
+    # -- Image tag.
+    # @section -- Radicale Image
+    tag: "v3.9.3"
+    # -- Image pull policy.
+    # @section -- Radicale Image
+    pullPolicy: IfNotPresent
+
+  # -- Annotations added to the pod (templated).
+  # @section -- Radicale Pod
+  podAnnotations: {}
+  # -- Labels added to the pod (templated).
+  # @section -- Radicale Pod
+  podLabels: {}
+  # -- Pod security context.
+  # @section -- Radicale Pod
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Priority class for the pod.
+  # @section -- Radicale Pod
+  priorityClassName: ""
+  # -- Extra volumes added to the pod (templated).
+  # @section -- Radicale Pod
+  extraVolumes: []
+
+  # -- Container security context.
+  # @section -- Radicale Container
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+  # -- Container resource requests and limits.
+  # @section -- Radicale Container
+  resources: {}
+  # -- Container liveness probe.
+  # @section -- Radicale Container
+  livenessProbe:
+    tcpSocket:
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  # -- Container readiness probe.
+  # @section -- Radicale Container
+  readinessProbe:
+    tcpSocket:
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Container startup probe.
+  # @section -- Radicale Container
+  startupProbe: {}
+  # -- Extra environment variables (templated).
+  # @section -- Radicale Container
+  extraEnv: []
+  # -- Extra environment variable sources (templated).
+  # @section -- Radicale Container
+  extraEnvFrom: []
+  # -- Extra volume mounts added to the container (templated).
+  # @section -- Radicale Container
+  extraVolumeMounts: []
+
+  # -- Node labels for pod assignment. Overrides the top-level `nodeSelector`.
+  # @section -- Radicale Scheduling
+  nodeSelector: {}
+  # -- Tolerations for pod assignment. Overrides the top-level `tolerations`.
+  # @section -- Radicale Scheduling
+  tolerations: []
+  # -- Affinity rules for pod assignment (templated). Overrides the top-level `affinity`.
+  # @section -- Radicale Scheduling
+  affinity: {}
+  # -- Topology spread constraints for the pod (templated).
+  # @section -- Radicale Scheduling
+  topologySpreadConstraints: []
+
+  service:
+    # -- Service type.
+    # @section -- Radicale Service
+    type: ClusterIP
+    # -- Service port. The container listens on port 5232.
+    # @section -- Radicale Service
+    port: 5232
+    # -- Annotations added to the Service (templated).
+    # @section -- Radicale Service
+    annotations: {}
+
+  persistence:
+    # -- Persist the calendars and address books (`/var/lib/radicale`). When disabled, an emptyDir is used and all
+    # data is lost when the pod is replaced.
+    # @section -- Radicale Persistence
+    enabled: true
+    # -- Use an existing PVC instead of creating one.
+    # @section -- Radicale Persistence
+    existingClaim: ""
+    # -- StorageClass for the PVC. Empty uses the cluster default.
+    # @section -- Radicale Persistence
+    storageClass: ""
+    # -- PVC access mode.
+    # @section -- Radicale Persistence
+    accessMode: ReadWriteOnce
+    # -- PVC size.
+    # @section -- Radicale Persistence
+    size: 1Gi
+    # -- Keep the PVC when the release is uninstalled (`helm.sh/resource-policy: keep`).
+    # @section -- Radicale Persistence
+    keep: true
+    # -- Annotations added to the PVC (templated).
+    # @section -- Radicale Persistence
+    annotations: {}
+
+# Yjs (https://github.com/opencloud-eu/yjs) lets several people edit the same text and Markdown file in the web UI
+# at the same time. Browsers connect to it through OpenCloud at `wss://<opencloud.url>/yjs`.
+yjs:
+  # -- Deploy the Yjs server and enable collaborative editing in the web UI.
+  # @section -- Yjs
+  enabled: false
+  # -- How long the server waits for clients to save on shutdown, in milliseconds (`SHUTDOWN_GRACE_PERIOD_MS`).
+  # `terminationGracePeriodSeconds` is set 5 seconds longer.
+  # @section -- Yjs
+  shutdownGracePeriodMs: 15000
+  # -- Deployment update strategy. The Yjs server keeps documents in memory, so it runs as a single replica.
+  # @section -- Yjs Deployment
+  strategy:
+    type: Recreate
+  # -- Annotations added to the Deployment (templated).
+  # @section -- Yjs Deployment
+  deploymentAnnotations: {}
+
+  image:
+    # -- Image repository.
+    # @section -- Yjs Image
+    repository: opencloudeu/yjs
+    # -- Image tag.
+    # @section -- Yjs Image
+    tag: "1.1.1"
+    # -- Image pull policy.
+    # @section -- Yjs Image
+    pullPolicy: IfNotPresent
+
+  # -- Annotations added to the pod (templated).
+  # @section -- Yjs Pod
+  podAnnotations: {}
+  # -- Labels added to the pod (templated).
+  # @section -- Yjs Pod
+  podLabels: {}
+  # -- Pod security context.
+  # @section -- Yjs Pod
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Priority class for the pod.
+  # @section -- Yjs Pod
+  priorityClassName: ""
+  # -- Extra volumes added to the pod (templated).
+  # @section -- Yjs Pod
+  extraVolumes: []
+
+  # -- Container security context.
+  # @section -- Yjs Container
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+  # -- Container resource requests and limits.
+  # @section -- Yjs Container
+  resources: {}
+  # -- Container liveness probe.
+  # @section -- Yjs Container
+  livenessProbe:
+    tcpSocket:
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  # -- Container readiness probe.
+  # @section -- Yjs Container
+  readinessProbe:
+    tcpSocket:
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Container startup probe.
+  # @section -- Yjs Container
+  startupProbe: {}
+  # -- Extra environment variables (templated).
+  # @section -- Yjs Container
+  extraEnv: []
+  # -- Extra environment variable sources (templated).
+  # @section -- Yjs Container
+  extraEnvFrom: []
+  # -- Extra volume mounts added to the container (templated).
+  # @section -- Yjs Container
+  extraVolumeMounts: []
+
+  # -- Node labels for pod assignment. Overrides the top-level `nodeSelector`.
+  # @section -- Yjs Scheduling
+  nodeSelector: {}
+  # -- Tolerations for pod assignment. Overrides the top-level `tolerations`.
+  # @section -- Yjs Scheduling
+  tolerations: []
+  # -- Affinity rules for pod assignment (templated). Overrides the top-level `affinity`.
+  # @section -- Yjs Scheduling
+  affinity: {}
+  # -- Topology spread constraints for the pod (templated).
+  # @section -- Yjs Scheduling
+  topologySpreadConstraints: []
+
+  service:
+    # -- Service type.
+    # @section -- Yjs Service
+    type: ClusterIP
+    # -- Service port. The container listens on port 1234.
+    # @section -- Yjs Service
+    port: 1234
+    # -- Annotations added to the Service (templated).
+    # @section -- Yjs Service
+    annotations: {}
+
+# OpenCloud configuration, passed to the OpenCloud container as environment variables. Empty strings are not set,
+# so OpenCloud's own defaults apply. See https://docs.opencloud.eu/docs/admin/configuration/
+opencloud:
+  # -- Public URL of OpenCloud, e.g. `https://cloud.example.com` (`OC_URL`). Required. OpenCloud only works on
+  # this URL, and only over HTTPS unless you know what you are doing.
+  # @section -- OpenCloud
+  url: ""
+  # -- Skip TLS certificate checks between OpenCloud's services and to the OIDC provider (`OC_INSECURE`). Only for
+  # self-signed certificates.
+  # @section -- OpenCloud
+  insecure: false
+  # -- Log level: `panic`, `fatal`, `error`, `warn`, `info`, `debug` or `trace` (`OC_LOG_LEVEL`).
+  # @section -- OpenCloud
+  logLevel: info
+  # -- Human-readable, colored logs instead of JSON (`OC_LOG_PRETTY`, `OC_LOG_COLOR`).
+  # @section -- OpenCloud
+  logPretty: false
+  # -- Default language of the web UI and emails, as an ISO 639-1 code such as `de` (`OC_DEFAULT_LANGUAGE`).
+  # OpenCloud defaults to English.
+  # @section -- OpenCloud
+  defaultLanguage: ""
+  # -- Show a notice in the web UI when a new OpenCloud release is available (`FRONTEND_CHECK_FOR_UPDATES`).
+  # @section -- OpenCloud
+  checkForUpdates: true
+  # -- Allow HTTP basic authentication (`PROXY_ENABLE_BASIC_AUTH`), for WebDAV clients that cannot use OpenID
+  # Connect. Not recommended.
+  # @section -- OpenCloud
+  enableBasicAuth: false
+  # -- Proxies trusted to set `X-Forwarded-For` (`OC_TRUSTED_PROXIES`), e.g. the pod CIDR of your ingress
+  # controller.
+  # @section -- OpenCloud
+  trustedProxies: []
+  # -- Largest archive (zip download of several files) the web UI can create, in bytes (`FRONTEND_ARCHIVER_MAX_SIZE`).
+  # @section -- OpenCloud
+  archiverMaxSize: 10000000000
+  # -- Largest gRPC message between services, in bytes (`OC_GRPC_MAX_RECEIVED_MESSAGE_SIZE`). Raise it, e.g. to
+  # `20480000`, if folders with many files fail with "received message larger than max". Peak memory use grows
+  # with it.
+  # @section -- OpenCloud
+  grpcMaxReceivedMessageSize: ""
+  # -- Extra services to start in the OpenCloud process (`OC_ADD_RUN_SERVICES`), e.g. `[auth-app]`. The chart
+  # already adds `notifications`, `antivirus` and `collaboration` when they are needed.
+  # @section -- OpenCloud
+  additionalServices: []
+  # -- Services not to start in the OpenCloud process (`OC_EXCLUDE_RUN_SERVICES`). The chart already excludes
+  # `idm`, `idp` and `thumbnails` when they are replaced.
+  # @section -- OpenCloud
+  excludedServices: []
+
+  # Fixed IDs, which `opencloud init` would otherwise generate. Generate each one once with `uuidgen` and never
+  # change it: OpenCloud stores them with the data.
+  ids:
+    # -- ID of the internal system user (`OC_SYSTEM_USER_ID`). A UUID. Required.
+    # @section -- OpenCloud IDs
+    systemUser: ""
+    # -- ID of the internal service account (`OC_SERVICE_ACCOUNT_ID`). A UUID. Required.
+    # @section -- OpenCloud IDs
+    serviceAccount: ""
+    # -- Mount ID of the users storage (`STORAGE_USERS_MOUNT_ID`, `GATEWAY_STORAGE_USERS_MOUNT_ID`). A UUID.
+    # Required.
+    # @section -- OpenCloud IDs
+    storageUsersMount: ""
+    # -- ID of the Graph application (`GRAPH_APPLICATION_ID`). A UUID. Required.
+    # @section -- OpenCloud IDs
+    graphApplication: ""
+    # -- ID of the admin user (`OC_ADMIN_USER_ID`). A UUID. Required with the built-in user directory and login,
+    # which create the `admin` user with this ID. With an external LDAP or OIDC provider, leave it empty and give
+    # users the admin role through the provider.
+    # @section -- OpenCloud IDs
+    adminUser: ""
+
+  # Internal secrets, which `opencloud init` would otherwise generate. Use at least 32 random characters for
+  # each, e.g. from `openssl rand -hex 32`.
+  secrets:
+    # -- Secret used to sign the tokens between services (`OC_JWT_SECRET`). Required unless
+    # `existingSecret.name` is set.
+    # @section -- OpenCloud Secrets
+    jwtSecret: ""
+    # -- Secret used to sign file transfers (`OC_TRANSFER_SECRET`). Required unless `existingSecret.name` is set.
+    # @section -- OpenCloud Secrets
+    transferSecret: ""
+    # -- API key of the machine authentication (`OC_MACHINE_AUTH_API_KEY`). Required unless `existingSecret.name`
+    # is set.
+    # @section -- OpenCloud Secrets
+    machineAuthApiKey: ""
+    # -- API key of the internal system user (`OC_SYSTEM_USER_API_KEY`). Required unless `existingSecret.name` is
+    # set.
+    # @section -- OpenCloud Secrets
+    systemUserApiKey: ""
+    # -- Secret of the internal service account (`OC_SERVICE_ACCOUNT_SECRET`). Required unless
+    # `existingSecret.name` is set.
+    # @section -- OpenCloud Secrets
+    serviceAccountSecret: ""
+    # -- Secret used to sign pre-signed URLs (`OC_URL_SIGNING_SECRET`). Required unless `existingSecret.name` is
+    # set.
+    # @section -- OpenCloud Secrets
+    urlSigningSecret: ""
+    # -- Secret shared by the collaboration service and the office suite (`COLLABORATION_WOPI_SECRET`). Required
+    # with `collabora.enabled` unless `existingSecret.name` is set.
+    # @section -- OpenCloud Secrets
+    wopiSecret: ""
+    existingSecret:
+      # -- Use an existing Secret for every internal secret. It must hold all the keys below.
+      # @section -- OpenCloud Secrets
+      name: ""
+      # -- Key holding the JWT secret.
+      # @section -- OpenCloud Secrets
+      jwtSecretKey: OC_JWT_SECRET
+      # -- Key holding the transfer secret.
+      # @section -- OpenCloud Secrets
+      transferSecretKey: OC_TRANSFER_SECRET
+      # -- Key holding the machine authentication API key.
+      # @section -- OpenCloud Secrets
+      machineAuthApiKeyKey: OC_MACHINE_AUTH_API_KEY
+      # -- Key holding the system user API key.
+      # @section -- OpenCloud Secrets
+      systemUserApiKeyKey: OC_SYSTEM_USER_API_KEY
+      # -- Key holding the service account secret.
+      # @section -- OpenCloud Secrets
+      serviceAccountSecretKey: OC_SERVICE_ACCOUNT_SECRET
+      # -- Key holding the URL signing secret.
+      # @section -- OpenCloud Secrets
+      urlSigningSecretKey: OC_URL_SIGNING_SECRET
+      # -- Key holding the WOPI secret. Only read with `collabora.enabled`.
+      # @section -- OpenCloud Secrets
+      wopiSecretKey: COLLABORATION_WOPI_SECRET
+
+  # The built-in user directory (OpenCloud's `idm` service, an embedded LDAP server). It is used unless
+  # `opencloud.ldap.enabled` is true, and is meant for small installations.
+  idm:
+    # -- Initial password of the `admin` user (`IDM_ADMIN_PASSWORD`). Only read when the user directory is first
+    # created; change it in the web UI afterwards. Required with the built-in login unless `existingSecret.name`
+    # is set.
+    # @section -- Built-in User Directory
+    adminPassword: ""
+    # -- Password of the internal user the Graph service binds with (`IDM_SVC_PASSWORD`). Required unless
+    # `existingSecret.name` is set.
+    # @section -- Built-in User Directory
+    servicePassword: ""
+    # -- Password of the internal user the storage services bind with (`IDM_REVASVC_PASSWORD`). Required unless
+    # `existingSecret.name` is set.
+    # @section -- Built-in User Directory
+    revaServicePassword: ""
+    # -- Password of the internal user the built-in login service binds with (`IDM_IDPSVC_PASSWORD`). Required
+    # unless `existingSecret.name` is set.
+    # @section -- Built-in User Directory
+    idpServicePassword: ""
+    existingSecret:
+      # -- Use an existing Secret for the user directory passwords. It must hold all the keys below.
+      # @section -- Built-in User Directory
+      name: ""
+      # -- Key holding the admin password.
+      # @section -- Built-in User Directory
+      adminPasswordKey: IDM_ADMIN_PASSWORD
+      # -- Key holding the Graph service password.
+      # @section -- Built-in User Directory
+      servicePasswordKey: IDM_SVC_PASSWORD
+      # -- Key holding the storage service password.
+      # @section -- Built-in User Directory
+      revaServicePasswordKey: IDM_REVASVC_PASSWORD
+      # -- Key holding the login service password.
+      # @section -- Built-in User Directory
+      idpServicePasswordKey: IDM_IDPSVC_PASSWORD
+    # -- Create demo users and groups (`IDM_CREATE_DEMO_USERS`). Never in production.
+    # @section -- Built-in User Directory
+    createDemoUsers: false
+
+  # An external LDAP server, replacing the built-in user directory (the `idm` service is not started). OpenCloud
+  # stores no users of its own, so the LDAP server holds every user and group. The defaults match an OpenLDAP
+  # server with the OpenCloud schema; see https://docs.opencloud.eu/docs/admin/configuration/authentication-and-user-management/
+  ldap:
+    # -- Use an external LDAP server.
+    # @section -- External LDAP
+    enabled: false
+    # -- LDAP URI (`OC_LDAP_URI`), e.g. `ldaps://ldap.example.com:636`. Required.
+    # @section -- External LDAP
+    uri: ""
+    # -- Skip the TLS certificate check of the LDAP server (`OC_LDAP_INSECURE`).
+    # @section -- External LDAP
+    insecure: false
+    # -- Path of a CA certificate to trust for the LDAP server (`OC_LDAP_CACERT`). Mount it with `extraVolumes` and
+    # `extraVolumeMounts`.
+    # @section -- External LDAP
+    caCert: ""
+    # -- DN to bind with (`OC_LDAP_BIND_DN`), e.g. `cn=opencloud,ou=services,dc=example,dc=com`. Required.
+    # @section -- External LDAP
+    bindDn: ""
+    # -- Password of the bind DN (`OC_LDAP_BIND_PASSWORD`). Required unless `existingSecret.name` is set.
+    # @section -- External LDAP
+    bindPassword: ""
+    existingSecret:
+      # -- Use an existing Secret for the bind password.
+      # @section -- External LDAP
+      name: ""
+      # -- Key in the existing Secret holding the bind password.
+      # @section -- External LDAP
+      key: OC_LDAP_BIND_PASSWORD
+    # -- Base DN of the users (`OC_LDAP_USER_BASE_DN`). Required.
+    # @section -- External LDAP
+    userBaseDn: ""
+    # -- Base DN of the groups (`OC_LDAP_GROUP_BASE_DN`). Required.
+    # @section -- External LDAP
+    groupBaseDn: ""
+    # -- Extra LDAP filter for users (`OC_LDAP_USER_FILTER`), e.g. `(objectclass=inetOrgPerson)`.
+    # @section -- External LDAP
+    userFilter: ""
+    # -- Extra LDAP filter for groups (`OC_LDAP_GROUP_FILTER`).
+    # @section -- External LDAP
+    groupFilter: ""
+    # -- Object class of users (`OC_LDAP_USER_OBJECTCLASS`). OpenCloud defaults to `inetOrgPerson`.
+    # @section -- External LDAP
+    userObjectClass: ""
+    # -- Object class of groups (`OC_LDAP_GROUP_OBJECTCLASS`). OpenCloud defaults to `groupOfNames`.
+    # @section -- External LDAP
+    groupObjectClass: ""
+    # -- Attribute holding the unique ID of users (`OC_LDAP_USER_SCHEMA_ID`), e.g. `entryUUID` (OpenLDAP) or
+    # `objectGUID` (Active Directory). OpenCloud defaults to `openCloudUUID`.
+    # @section -- External LDAP
+    userIdAttribute: ""
+    # -- Attribute holding the unique ID of groups (`OC_LDAP_GROUP_SCHEMA_ID`). OpenCloud defaults to
+    # `openCloudUUID`.
+    # @section -- External LDAP
+    groupIdAttribute: ""
+    # -- Attribute holding the username (`OC_LDAP_USER_SCHEMA_USERNAME`). OpenCloud defaults to `uid`.
+    # @section -- External LDAP
+    usernameAttribute: ""
+    # -- Attribute holding the email address (`OC_LDAP_USER_SCHEMA_MAIL`). OpenCloud defaults to `mail`.
+    # @section -- External LDAP
+    mailAttribute: ""
+    # -- Attribute holding the display name (`OC_LDAP_USER_SCHEMA_DISPLAYNAME`). OpenCloud defaults to
+    # `displayname`.
+    # @section -- External LDAP
+    displayNameAttribute: ""
+    # -- Let OpenCloud create, change and delete users and groups in the LDAP server
+    # (`OC_LDAP_SERVER_WRITE_ENABLED`). Needed to auto-provision users from an OIDC provider.
+    # @section -- External LDAP
+    writeEnabled: false
+    # -- Base DN where OpenCloud creates new groups (`GRAPH_LDAP_GROUP_CREATE_BASE_DN`). Defaults to `groupBaseDn`.
+    # @section -- External LDAP
+    groupCreateBaseDn: ""
+    # -- How users are disabled (`OC_LDAP_DISABLE_USER_MECHANISM`): `none`, `attribute` or `group`.
+    # @section -- External LDAP
+    disableUserMechanism: ""
+    # -- The LDAP server generates the unique IDs of new users and groups (`GRAPH_LDAP_SERVER_UUID`), e.g.
+    # `entryUUID` in OpenLDAP.
+    # @section -- External LDAP
+    serverUuid: false
+    # -- The LDAP server maintains referential integrity, e.g. with the OpenLDAP `refint` overlay
+    # (`GRAPH_LDAP_REFINT_ENABLED`).
+    # @section -- External LDAP
+    refintEnabled: false
+    # -- User attributes that cannot be changed in OpenCloud (`FRONTEND_READONLY_USER_ATTRIBUTES`), e.g.
+    # `[user.displayName, user.mail, user.passwordProfile]` when another system manages the users.
+    # @section -- External LDAP
+    readOnlyAttributes: []
+
+  # An external OpenID Connect provider such as Keycloak, Authentik or Authelia, replacing the built-in login
+  # service (the `idp` service is not started). Create a public client for the web UI with the redirect URIs
+  # `<opencloud.url>/` and `<opencloud.url>/oidc-callback.html`, and the desktop and mobile clients if you use
+  # them. See https://docs.opencloud.eu/docs/admin/configuration/authentication-and-user-management/
+  oidc:
+    # -- Use an external OIDC provider.
+    # @section -- External OIDC
+    enabled: false
+    # -- Issuer URL (`OC_OIDC_ISSUER`), e.g. `https://keycloak.example.com/realms/opencloud`. Required. Its origin is
+    # added to the Content Security Policy.
+    # @section -- External OIDC
+    issuer: ""
+    # -- Client ID of the web UI (`WEB_OIDC_CLIENT_ID`, `WEBFINGER_WEB_OIDC_CLIENT_ID`).
+    # @section -- External OIDC
+    webClientId: web
+    # -- Scopes the web UI requests (`WEB_OIDC_SCOPE`, `WEBFINGER_WEB_OIDC_CLIENT_SCOPES`). Add the scope that
+    # provides `roleAssignment.claim` when you use the `oidc` role assignment.
+    # @section -- External OIDC
+    scopes:
+      - openid
+      - profile
+      - email
+    # -- Client IDs and scopes the desktop and mobile apps discover with WebFinger (`WEBFINGER_<CLIENT>_OIDC_*`).
+    # Remove a client to use OpenCloud's default.
+    # @section -- External OIDC
+    clients:
+      desktop:
+        id: OpenCloudDesktop
+        scopes: [openid, profile, email, offline_access]
+      android:
+        id: OpenCloudAndroid
+        scopes: [openid, profile, email, offline_access]
+      ios:
+        id: OpenCloudIOS
+        scopes: [openid, profile, email, offline_access]
+    # -- Serve the provider's discovery document on OpenCloud's own `/.well-known/openid-configuration`
+    # (`PROXY_OIDC_REWRITE_WELLKNOWN`). Needed by the desktop and mobile apps.
+    # @section -- External OIDC
+    rewriteWellKnown: true
+    # -- How access tokens are verified (`PROXY_OIDC_ACCESS_TOKEN_VERIFY_METHOD`): `jwt`, or `none` for providers
+    # that issue opaque tokens, such as Authelia.
+    # @section -- External OIDC
+    accessTokenVerifyMethod: jwt
+    # -- Claim that identifies the user (`PROXY_USER_OIDC_CLAIM`), e.g. `sub` or `preferred_username`.
+    # @section -- External OIDC
+    userClaim: sub
+    # -- OpenCloud user attribute the claim is matched against (`PROXY_USER_CS3_CLAIM`): `userid`, `username` or
+    # `mail`.
+    # @section -- External OIDC
+    userCs3Claim: username
+    # -- Create users in the user directory on their first login (`PROXY_AUTOPROVISION_ACCOUNTS`). With an external
+    # LDAP server, it needs `opencloud.ldap.writeEnabled`. Disable it when the users already exist in LDAP.
+    # @section -- External OIDC
+    autoprovisionAccounts: true
+    # -- Claim used as the username of auto-provisioned users (`PROXY_AUTOPROVISION_CLAIM_USERNAME`). `sub` keeps
+    # users stable when they are renamed in the provider.
+    # @section -- External OIDC
+    autoprovisionClaimUsername: sub
+    # -- How users are matched to existing users when they are created (`GRAPH_USERNAME_MATCH`): `default` or
+    # `none`.
+    # @section -- External OIDC
+    usernameMatch: none
+    # -- Link to the provider's account page, shown in the web UI (`WEB_OPTION_ACCOUNT_EDIT_LINK_HREF`), e.g.
+    # `https://keycloak.example.com/realms/opencloud/account`.
+    # @section -- External OIDC
+    accountEditUrl: ""
+    roleAssignment:
+      # -- How users get their OpenCloud role (`PROXY_ROLE_ASSIGNMENT_DRIVER`): `default` gives new users the
+      # `user` role and admins change it in OpenCloud; `oidc` sets it from `claim` on every login, using `mapping`.
+      # @section -- External OIDC
+      driver: default
+      # -- Claim holding the role (`PROXY_ROLE_ASSIGNMENT_OIDC_CLAIM`), e.g. `roles` or `groups`.
+      # @section -- External OIDC
+      claim: roles
+      # -- Claim values mapped to OpenCloud roles (`admin`, `spaceadmin`, `user`, `user-light`), in order of
+      # priority. Written to `proxy.yaml`. When empty, OpenCloud's default mapping is used, which expects the
+      # values `opencloudAdmin`, `opencloudSpaceAdmin`, `opencloudUser` and `opencloudGuest`.
+      # @section -- External OIDC
+      mapping: []
+      #  - roleName: admin
+      #    claimValue: opencloud-admins
+      #  - roleName: user
+      #    claimValue: opencloud-users
+      # -- Give new users the `user` role (`GRAPH_ASSIGN_DEFAULT_USER_ROLE`). Only used with the `default` driver.
+      # @section -- External OIDC
+      assignDefaultUserRole: true
+
+  # S3-compatible object storage for file contents (the `decomposeds3` storage driver). Metadata stays on the
+  # OpenCloud volume, so `persistence` is still needed. Choose the storage before the first start: existing files
+  # are not moved when you switch.
+  storage:
+    s3:
+      # -- Store file contents in S3.
+      # @section -- S3 Storage
+      enabled: false
+      # -- S3 endpoint URL (`STORAGE_USERS_DECOMPOSEDS3_ENDPOINT`), e.g. `https://s3.example.com`. Required.
+      # @section -- S3 Storage
+      endpoint: ""
+      # -- S3 region (`STORAGE_USERS_DECOMPOSEDS3_REGION`).
+      # @section -- S3 Storage
+      region: default
+      # -- Bucket name (`STORAGE_USERS_DECOMPOSEDS3_BUCKET`). It must exist. Required.
+      # @section -- S3 Storage
+      bucket: ""
+      # -- Access key (`STORAGE_USERS_DECOMPOSEDS3_ACCESS_KEY`). Required unless `existingSecret.name` is set.
+      # @section -- S3 Storage
+      accessKey: ""
+      # -- Secret key (`STORAGE_USERS_DECOMPOSEDS3_SECRET_KEY`). Required unless `existingSecret.name` is set.
+      # @section -- S3 Storage
+      secretKey: ""
+      existingSecret:
+        # -- Use an existing Secret for the access and secret keys.
+        # @section -- S3 Storage
+        name: ""
+        # -- Key in the existing Secret holding the access key.
+        # @section -- S3 Storage
+        accessKeyKey: AWS_ACCESS_KEY_ID
+        # -- Key in the existing Secret holding the secret key.
+        # @section -- S3 Storage
+        secretKeyKey: AWS_SECRET_ACCESS_KEY
+
+  # OpenSearch as the search index, instead of the embedded index on the OpenCloud volume.
+  search:
+    opensearch:
+      # -- Use an external OpenSearch cluster for search.
+      # @section -- OpenSearch
+      enabled: false
+      # -- OpenSearch URLs (`SEARCH_ENGINE_OPEN_SEARCH_CLIENT_ADDRESSES`), e.g. `[https://opensearch:9200]`.
+      # Required.
+      # @section -- OpenSearch
+      addresses: []
+      # -- Name of the index (`SEARCH_ENGINE_OPEN_SEARCH_RESOURCE_INDEX_NAME`).
+      # @section -- OpenSearch
+      indexName: opencloud-resource
+      # -- Skip the TLS certificate check (`SEARCH_ENGINE_OPEN_SEARCH_CLIENT_INSECURE`).
+      # @section -- OpenSearch
+      insecure: false
+      # -- Path of a CA certificate to trust (`SEARCH_ENGINE_OPEN_SEARCH_CLIENT_CA_CERT`). Mount it with
+      # `extraVolumes` and `extraVolumeMounts`.
+      # @section -- OpenSearch
+      caCert: ""
+      # -- Username (`SEARCH_ENGINE_OPEN_SEARCH_CLIENT_USERNAME`). Ignored when `existingSecret.name` is set.
+      # @section -- OpenSearch
+      username: ""
+      # -- Password (`SEARCH_ENGINE_OPEN_SEARCH_CLIENT_PASSWORD`). Ignored when `existingSecret.name` is set.
+      # @section -- OpenSearch
+      password: ""
+      existingSecret:
+        # -- Use an existing Secret for the username and password.
+        # @section -- OpenSearch
+        name: ""
+        # -- Key in the existing Secret holding the username.
+        # @section -- OpenSearch
+        usernameKey: username
+        # -- Key in the existing Secret holding the password.
+        # @section -- OpenSearch
+        passwordKey: password
+
+  # Email notifications. Setting `host` starts OpenCloud's `notifications` service.
+  smtp:
+    # -- SMTP server (`NOTIFICATIONS_SMTP_HOST`). Enables email notifications.
+    # @section -- SMTP
+    host: ""
+    # -- SMTP port (`NOTIFICATIONS_SMTP_PORT`).
+    # @section -- SMTP
+    port: 587
+    # -- Sender of the emails (`NOTIFICATIONS_SMTP_SENDER`), e.g. `OpenCloud <cloud@example.com>`. Required with
+    # `host`.
+    # @section -- SMTP
+    sender: ""
+    # -- Encryption (`NOTIFICATIONS_SMTP_ENCRYPTION`): `starttls`, `ssltls` or `none`.
+    # @section -- SMTP
+    encryption: starttls
+    # -- Authentication method (`NOTIFICATIONS_SMTP_AUTHENTICATION`): `login`, `plain`, `crammd5`, `none` or `auto`.
+    # @section -- SMTP
+    authentication: auto
+    # -- Skip the TLS certificate check of the SMTP server (`NOTIFICATIONS_SMTP_INSECURE`).
+    # @section -- SMTP
+    insecure: false
+    # -- SMTP username (`NOTIFICATIONS_SMTP_USERNAME`). Ignored when `existingSecret.name` is set.
+    # @section -- SMTP
+    username: ""
+    # -- SMTP password (`NOTIFICATIONS_SMTP_PASSWORD`). Ignored when `existingSecret.name` is set.
+    # @section -- SMTP
+    password: ""
+    existingSecret:
+      # -- Use an existing Secret for the SMTP username and password.
+      # @section -- SMTP
+      name: ""
+      # -- Key in the existing Secret holding the username.
+      # @section -- SMTP
+      usernameKey: username
+      # -- Key in the existing Secret holding the password.
+      # @section -- SMTP
+      passwordKey: password
+
+  sharing:
+    # -- Public links must have a password (`OC_SHARING_PUBLIC_SHARE_MUST_HAVE_PASSWORD`).
+    # @section -- Sharing
+    publicShareMustHavePassword: true
+    # -- Public links that allow uploads must have a password
+    # (`OC_SHARING_PUBLIC_WRITEABLE_SHARE_MUST_HAVE_PASSWORD`). Implied by `publicShareMustHavePassword`.
+    # @section -- Sharing
+    publicWriteableShareMustHavePassword: false
+
+  passwordPolicy:
+    # -- Disable the password policy for public link passwords (`OC_PASSWORD_POLICY_DISABLED`).
+    # @section -- Password Policy
+    disabled: false
+    # -- Minimum number of characters (`OC_PASSWORD_POLICY_MIN_CHARACTERS`).
+    # @section -- Password Policy
+    minCharacters: 8
+    # -- Minimum number of lowercase letters (`OC_PASSWORD_POLICY_MIN_LOWERCASE_CHARACTERS`).
+    # @section -- Password Policy
+    minLowercaseCharacters: 1
+    # -- Minimum number of uppercase letters (`OC_PASSWORD_POLICY_MIN_UPPERCASE_CHARACTERS`).
+    # @section -- Password Policy
+    minUppercaseCharacters: 1
+    # -- Minimum number of digits (`OC_PASSWORD_POLICY_MIN_DIGITS`).
+    # @section -- Password Policy
+    minDigits: 1
+    # -- Minimum number of special characters (`OC_PASSWORD_POLICY_MIN_SPECIAL_CHARACTERS`).
+    # @section -- Password Policy
+    minSpecialCharacters: 1
+    # -- Passwords that are never allowed, one per entry. Written to `/etc/opencloud/banned-password-list.txt`
+    # (`OC_PASSWORD_POLICY_BANNED_PASSWORDS_LIST`).
+    # @section -- Password Policy
+    bannedPasswords: []
+
+  # -- Content Security Policy of the web UI, written to `/etc/opencloud/csp.yaml`
+  # (`PROXY_CSP_CONFIG_FILE_LOCATION`). The origins of `collabora.url` and `opencloud.oidc.issuer` are added to the
+  # directives that need them. The defaults match the upstream Docker Compose setup.
+  # @section -- Content Security Policy
+  csp:
+    child-src: ["'self'"]
+    connect-src:
+      - "'self'"
+      - "blob:"
+      - "https://raw.githubusercontent.com/opencloud-eu/awesome-apps/"
+      - "https://update.opencloud.eu/"
+      - "https://tile.openstreetmap.org/"
+    default-src: ["'none'"]
+    font-src: ["'self'"]
+    frame-ancestors: ["'self'"]
+    frame-src:
+      - "'self'"
+      - "blob:"
+      - "https://embed.diagrams.net/"
+      - "https://docs.opencloud.eu"
+    img-src:
+      - "'self'"
+      - "data:"
+      - "blob:"
+      - "https://raw.githubusercontent.com/opencloud-eu/awesome-apps/"
+      - "https://tile.openstreetmap.org/"
+    manifest-src: ["'self'"]
+    media-src: ["'self'", "blob:"]
+    object-src: ["'self'", "blob:"]
+    script-src: ["'self'", "'unsafe-inline'"]
+    style-src: ["'self'", "'unsafe-inline'", "blob:"]
+    worker-src: ["'self'", "blob:"]
+
+  # -- Extra proxy routes, added to the `default` policy in `/etc/opencloud/proxy.yaml`, e.g. to put another
+  # service behind OpenCloud's login. The chart adds the Radicale and Yjs routes itself.
+  # See https://docs.opencloud.eu/docs/dev/server/services/proxy/
+  # @section -- OpenCloud
+  extraProxyRoutes: []
+  #  - endpoint: /myapp/
+  #    backend: http://myapp:8080
+  #    remote_user_header: X-Remote-User
+  #    skip_x_access_token: true
+
+  # -- Extra files in `/etc/opencloud` (templated), e.g. `web.yaml` or `apps.yaml`. Each key is a file name, each
+  # value its content as a string or a YAML object. `opencloud.yaml`, `proxy.yaml`, `csp.yaml` and
+  # `banned-password-list.txt` are written by the chart.
+  # @section -- OpenCloud
+  configFiles: {}
+  #  apps.yaml:
+  #    maps:
+  #      config:
+  #        folderViewEnabled: false

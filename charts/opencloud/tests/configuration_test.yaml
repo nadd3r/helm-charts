@@ -1,0 +1,538 @@
+suite: configuration
+templates:
+  - templates/configmap.yaml
+  - templates/secret.yaml
+  - templates/deployment.yaml
+release:
+  name: test
+values:
+  - values/base.yaml
+tests:
+  - it: puts settings in the env ConfigMap and skips empty values
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-env
+    asserts:
+      - equal:
+          path: data.OC_URL
+          value: https://cloud.example.com
+      - equal:
+          path: data.PROXY_TLS
+          value: "false"
+      - equal:
+          path: data.OC_SYSTEM_USER_ID
+          value: 7a5c4c5e-6b1f-4b2a-9d1e-2f3a4b5c6d7e
+      - equal:
+          path: data.STORAGE_USERS_MOUNT_ID
+          value: 9c7e6e7a-8d3b-4d4c-9f3a-4b5c6d7e8f9a
+      - equal:
+          path: data.GATEWAY_STORAGE_USERS_MOUNT_ID
+          value: 9c7e6e7a-8d3b-4d4c-9f3a-4b5c6d7e8f9a
+      - equal:
+          path: data.OC_ADMIN_USER_ID
+          value: 1e9a8a9c-0f5d-4f6e-9b5c-6d7e8f9a0b1c
+      - notExists:
+          path: data.OC_DEFAULT_LANGUAGE
+      - notExists:
+          path: data.OC_ADD_RUN_SERVICES
+      - notExists:
+          path: data.OC_EXCLUDE_RUN_SERVICES
+      - notExists:
+          path: data.OC_JWT_SECRET
+
+  - it: puts the internal secrets and the user directory passwords in the Secret
+    template: templates/secret.yaml
+    asserts:
+      - equal:
+          path: data.OC_JWT_SECRET
+          value: dGVzdC1qd3Qtc2VjcmV0
+      - exists:
+          path: data.OC_TRANSFER_SECRET
+      - exists:
+          path: data.OC_MACHINE_AUTH_API_KEY
+      - exists:
+          path: data.OC_SYSTEM_USER_API_KEY
+      - exists:
+          path: data.OC_SERVICE_ACCOUNT_SECRET
+      - exists:
+          path: data.OC_URL_SIGNING_SECRET
+      - equal:
+          path: data.IDM_ADMIN_PASSWORD
+          value: dGVzdC1hZG1pbi1wYXNzd29yZA==
+      # The built-in services bind to the embedded LDAP server with the idm service users.
+      - equal:
+          path: data.GRAPH_LDAP_BIND_PASSWORD
+          value: dGVzdC1pZG0tcGFzc3dvcmQ=
+      - equal:
+          path: data.USERS_LDAP_BIND_PASSWORD
+          value: dGVzdC1yZXZhLXBhc3N3b3Jk
+      - equal:
+          path: data.IDP_LDAP_BIND_PASSWORD
+          value: dGVzdC1pZHAtcGFzc3dvcmQ=
+      # The WOPI secret is only used with Collabora.
+      - notExists:
+          path: data.COLLABORATION_WOPI_SECRET
+
+  - it: reads the internal secrets from an existing Secret
+    templates:
+      - templates/deployment.yaml
+      - templates/secret.yaml
+    set:
+      opencloud.secrets.existingSecret.name: oc-secrets
+      opencloud.secrets.existingSecret.jwtSecretKey: jwt
+      opencloud.idm.existingSecret.name: oc-idm
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OC_JWT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: oc-secrets
+                key: jwt
+        template: templates/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: USERS_LDAP_BIND_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: oc-idm
+                key: IDM_REVASVC_PASSWORD
+        template: templates/deployment.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/secret.yaml
+
+  - it: loads the env ConfigMap and the Secret into the container
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - configMapRef:
+                name: test-opencloud-env
+            - secretRef:
+                name: test-opencloud-secrets
+
+  - it: replaces the built-in user directory with an external LDAP server
+    templates:
+      - templates/configmap.yaml
+      - templates/secret.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-env
+      skipEmptyTemplates: true
+    set:
+      opencloud.ldap:
+        enabled: true
+        uri: ldaps://ldap.example.com:636
+        bindDn: cn=opencloud,dc=example,dc=com
+        bindPassword: ldap-password
+        userBaseDn: ou=users,dc=example,dc=com
+        groupBaseDn: ou=groups,dc=example,dc=com
+        userIdAttribute: entryUUID
+        readOnlyAttributes:
+          - user.displayName
+          - user.mail
+    asserts:
+      - equal:
+          path: data.OC_EXCLUDE_RUN_SERVICES
+          value: idm
+        template: templates/configmap.yaml
+      - equal:
+          path: data.OC_LDAP_URI
+          value: ldaps://ldap.example.com:636
+        template: templates/configmap.yaml
+      - equal:
+          path: data.OC_LDAP_USER_SCHEMA_ID
+          value: entryUUID
+        template: templates/configmap.yaml
+      - equal:
+          path: data.FRONTEND_READONLY_USER_ATTRIBUTES
+          value: user.displayName,user.mail
+        template: templates/configmap.yaml
+      - notExists:
+          path: data.IDM_CREATE_DEMO_USERS
+        template: templates/configmap.yaml
+
+  - it: stores the LDAP bind password instead of the user directory passwords
+    template: templates/secret.yaml
+    set:
+      opencloud.ldap:
+        enabled: true
+        uri: ldaps://ldap.example.com:636
+        bindDn: cn=opencloud,dc=example,dc=com
+        bindPassword: ldap-password
+        userBaseDn: ou=users,dc=example,dc=com
+        groupBaseDn: ou=groups,dc=example,dc=com
+    asserts:
+      - equal:
+          path: data.OC_LDAP_BIND_PASSWORD
+          value: bGRhcC1wYXNzd29yZA==
+      - notExists:
+          path: data.IDM_ADMIN_PASSWORD
+      - notExists:
+          path: data.GRAPH_LDAP_BIND_PASSWORD
+
+  - it: replaces the built-in login with an external OIDC provider
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-env
+    set:
+      opencloud.oidc:
+        enabled: true
+        issuer: https://keycloak.example.com/realms/opencloud
+        clients:
+          ios: null
+    asserts:
+      - equal:
+          path: data.OC_EXCLUDE_RUN_SERVICES
+          value: idp
+      - equal:
+          path: data.OC_OIDC_ISSUER
+          value: https://keycloak.example.com/realms/opencloud
+      - equal:
+          path: data.WEB_OIDC_SCOPE
+          value: openid profile email
+      - equal:
+          path: data.WEBFINGER_DESKTOP_OIDC_CLIENT_SCOPES
+          value: openid,profile,email,offline_access
+      - notExists:
+          path: data.WEBFINGER_IOS_OIDC_CLIENT_ID
+      - equal:
+          path: data.GRAPH_ASSIGN_DEFAULT_USER_ROLE
+          value: "true"
+      - equal:
+          path: data.SETTINGS_SETUP_DEFAULT_ASSIGNMENTS
+          value: "false"
+
+  - it: only assigns the default user role with the default driver
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-env
+    set:
+      opencloud.oidc:
+        enabled: true
+        issuer: https://keycloak.example.com/realms/opencloud
+        roleAssignment:
+          driver: oidc
+    asserts:
+      - equal:
+          path: data.PROXY_ROLE_ASSIGNMENT_DRIVER
+          value: oidc
+      - equal:
+          path: data.GRAPH_ASSIGN_DEFAULT_USER_ROLE
+          value: "false"
+
+  - it: configures S3 storage, OpenSearch and SMTP
+    templates:
+      - templates/configmap.yaml
+      - templates/deployment.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-env
+      skipEmptyTemplates: true
+    set:
+      opencloud.storage.s3:
+        enabled: true
+        endpoint: https://s3.example.com
+        bucket: opencloud
+        existingSecret:
+          name: oc-s3
+      opencloud.search.opensearch:
+        enabled: true
+        addresses:
+          - https://os-1:9200
+          - https://os-2:9200
+      opencloud.smtp:
+        host: smtp.example.com
+        sender: OpenCloud <cloud@example.com>
+    asserts:
+      - equal:
+          path: data.STORAGE_USERS_DRIVER
+          value: decomposeds3
+        template: templates/configmap.yaml
+      - equal:
+          path: data.STORAGE_SYSTEM_DRIVER
+          value: decomposed
+        template: templates/configmap.yaml
+      - equal:
+          path: data.SEARCH_ENGINE_TYPE
+          value: open-search
+        template: templates/configmap.yaml
+      - equal:
+          path: data.SEARCH_ENGINE_OPEN_SEARCH_CLIENT_ADDRESSES
+          value: https://os-1:9200,https://os-2:9200
+        template: templates/configmap.yaml
+      - equal:
+          path: data.NOTIFICATIONS_SMTP_HOST
+          value: smtp.example.com
+        template: templates/configmap.yaml
+      - equal:
+          path: data.OC_ADD_RUN_SERVICES
+          value: notifications
+        template: templates/configmap.yaml
+
+  - it: reads the S3 keys from an existing Secret
+    template: templates/deployment.yaml
+    set:
+      opencloud.storage.s3:
+        enabled: true
+        endpoint: https://s3.example.com
+        bucket: opencloud
+        existingSecret:
+          name: oc-s3
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STORAGE_USERS_DECOMPOSEDS3_SECRET_KEY
+            valueFrom:
+              secretKeyRef:
+                name: oc-s3
+                key: AWS_SECRET_ACCESS_KEY
+
+  - it: wires the optional services into OpenCloud
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-env
+    set:
+      thumbnails.enabled: true
+      tika.enabled: true
+      clamav.enabled: true
+      collabora:
+        enabled: true
+        url: https://collabora.example.com
+        admin:
+          password: collabora-password
+      yjs.enabled: true
+      opencloud.additionalServices:
+        - auth-app
+      opencloud.excludedServices:
+        - ocm
+    asserts:
+      - equal:
+          path: data.OC_ADD_RUN_SERVICES
+          value: antivirus,collaboration,auth-app
+      - equal:
+          path: data.OC_EXCLUDE_RUN_SERVICES
+          value: thumbnails,ocm
+      - equal:
+          path: data.WEBDAV_THUMBNAILS_GENERATOR_URL
+          value: http://test-opencloud-thumbnails:9186
+      - equal:
+          path: data.SEARCH_EXTRACTOR_TIKA_TIKA_URL
+          value: http://test-opencloud-tika:9998
+      - equal:
+          path: data.ANTIVIRUS_CLAMAV_SOCKET
+          value: tcp://test-opencloud-clamav:3310
+      - equal:
+          path: data.POSTPROCESSING_STEPS
+          value: virusscan
+      - equal:
+          path: data.COLLABORATION_APP_ADDR
+          value: https://collabora.example.com
+      - equal:
+          path: data.COLLABORATION_WOPI_SRC
+          value: https://cloud.example.com
+      - equal:
+          path: data.WEB_OPTION_YJS_SERVER_URL
+          value: wss://cloud.example.com/yjs
+
+  - it: sends thumbnails to imagor
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-env
+    set:
+      imagor.enabled: true
+    asserts:
+      - equal:
+          path: data.WEBDAV_THUMBNAILS_GENERATOR_URL
+          value: http://test-opencloud-imagor:8000
+      - equal:
+          path: data.OC_THUMBNAILS_ADDITIONAL_SOURCE_TYPES
+          value: image/heic,image/heif,image/avif,image/heic-sequence,image/heif-sequence
+
+  - it: stores the WOPI secret with Collabora
+    template: templates/secret.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-secrets
+    set:
+      collabora:
+        enabled: true
+        url: https://collabora.example.com
+        admin:
+          password: collabora-password
+    asserts:
+      - equal:
+          path: data.COLLABORATION_WOPI_SECRET
+          value: dGVzdC13b3BpLXNlY3JldA==
+
+  - it: adds the Collabora and OIDC origins to the Content Security Policy
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-config
+    set:
+      collabora:
+        enabled: true
+        url: https://collabora.example.com
+        admin:
+          password: collabora-password
+      opencloud.oidc:
+        enabled: true
+        issuer: https://keycloak.example.com/realms/opencloud
+    asserts:
+      - matchRegex:
+          path: data["csp.yaml"]
+          pattern: "frame-src:(\\n  - .*)*\\n  - https://collabora.example.com/\\n  - https://keycloak.example.com/"
+      - matchRegex:
+          path: data["csp.yaml"]
+          pattern: "script-src:\\n  - '''self'''\\n  - '''unsafe-inline'''\\n  - https://keycloak.example.com/"
+
+  - it: renders no proxy.yaml when there is nothing to route
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-config
+    asserts:
+      - exists:
+          path: data["csp.yaml"]
+      - notExists:
+          path: data["proxy.yaml"]
+      - notExists:
+          path: data["banned-password-list.txt"]
+
+  - it: routes Radicale, Yjs and extra routes through the proxy
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-config
+    set:
+      radicale.enabled: true
+      yjs.enabled: true
+      opencloud.extraProxyRoutes:
+        - endpoint: /myapp/
+          backend: http://myapp:8080
+    asserts:
+      - matchRegex:
+          path: data["proxy.yaml"]
+          pattern: "backend: http://test-opencloud-yjs:1234\\n\\s+endpoint: /yjs\\n\\s+unprotected: true"
+      - matchRegex:
+          path: data["proxy.yaml"]
+          pattern: "backend: http://test-opencloud-radicale:5232\\n\\s+endpoint: /.well-known/carddav"
+      - matchRegex:
+          path: data["proxy.yaml"]
+          pattern: "backend: http://myapp:8080\\n\\s+endpoint: /myapp/"
+
+  - it: writes the OIDC role mapping to proxy.yaml
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-config
+    set:
+      opencloud.oidc:
+        enabled: true
+        issuer: https://keycloak.example.com/realms/opencloud
+        roleAssignment:
+          driver: oidc
+          claim: groups
+          mapping:
+            - roleName: admin
+              claimValue: opencloud-admins
+    asserts:
+      - equal:
+          path: data["proxy.yaml"]
+          value: |
+            role_assignment:
+              driver: oidc
+              oidc_role_mapper:
+                role_claim: groups
+                role_mapping:
+                - claim_value: opencloud-admins
+                  role_name: admin
+
+  - it: writes the banned password list and extra config files
+    templates:
+      - templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-config
+    set:
+      opencloud.passwordPolicy.bannedPasswords:
+        - password
+        - "12345678"
+      opencloud.configFiles:
+        apps.yaml:
+          maps:
+            config:
+              folderViewEnabled: false
+        notes.txt: "release {{ .Release.Name }}"
+    asserts:
+      - equal:
+          path: data["banned-password-list.txt"]
+          value: |
+            password
+            12345678
+      - equal:
+          path: data["apps.yaml"]
+          value: |
+            maps:
+              config:
+                folderViewEnabled: false
+      - equal:
+          path: data["notes.txt"]
+          value: |
+            release test
+
+  - it: points OpenCloud at the banned password list
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-env
+    set:
+      opencloud.passwordPolicy.bannedPasswords:
+        - password
+    asserts:
+      - equal:
+          path: data.OC_PASSWORD_POLICY_BANNED_PASSWORDS_LIST
+          value: /etc/opencloud/banned-password-list.txt
+
+  - it: renders the default Radicale configuration
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-radicale
+    set:
+      radicale.enabled: true
+    asserts:
+      - matchRegex:
+          path: data.config
+          pattern: "^\\[server\\]\\nhosts = 0.0.0.0:5232"
+      - matchRegex:
+          path: data.config
+          pattern: "type = http_x_remote_user"
+
+  - it: renders a custom Radicale configuration
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-radicale
+    set:
+      radicale.enabled: true
+      radicale.config: |
+        [auth]
+        type = http_x_remote_user
+    asserts:
+      - equal:
+          path: data.config
+          value: |
+            [auth]
+            type = http_x_remote_user

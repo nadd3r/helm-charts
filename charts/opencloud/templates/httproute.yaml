@@ -1,0 +1,21 @@
+{{- if .Values.httpRoute.enabled }}
+{{- include "opencloud.httpRoute" (dict
+  "name" (include "opencloud.fullname" .)
+  "httpRoute" .Values.httpRoute
+  "service" (include "opencloud.fullname" .)
+  "port" .Values.service.port
+  "labels" (include "opencloud.componentLabels" (dict "component" "opencloud" "context" $))
+  "context" $) }}
+{{- end }}
+{{- $co := .Values.collabora }}
+{{- if and $co.enabled $co.httpRoute.enabled }}
+{{- $component := dict "component" "collabora" "context" $ }}
+---
+{{ include "opencloud.httpRoute" (dict
+  "name" (include "opencloud.componentName" $component)
+  "httpRoute" $co.httpRoute
+  "service" (include "opencloud.componentName" $component)
+  "port" $co.service.port
+  "labels" (include "opencloud.componentLabels" $component)
+  "context" $) }}
+{{- end }}
