@@ -439,6 +439,11 @@ The ConfigMap, the Secret and the secretKeyRef variables of the OpenCloud Deploy
     {{- $env = append $env (dict "name" "COLLABORATION_APP_INSECURE" "value" (include "opencloud.envString" $co.insecure)) }}
     {{- $env = append $env (dict "name" "COLLABORATION_CS3API_DATAGATEWAY_INSECURE" "value" (include "opencloud.envString" $oc.insecure)) }}
     {{- $env = append $env (dict "name" "COLLABORATION_DEBUG_ADDR" "value" "0.0.0.0:9304") }}
+    {{- /* A generated proof key changes with every Collabora restart, and OpenCloud only refetches it when its cache expires */}}
+    {{- $proofDuration := $co.proofKey.cacheDuration | default (ternary "" "5m" (not (empty $co.proofKey.existingSecret.name))) }}
+    {{- with $proofDuration }}
+      {{- $env = append $env (dict "name" "COLLABORATION_APP_PROOF_DURATION" "value" .) }}
+    {{- end }}
     {{- if $co.secureView }}
       {{- $env = append $env (dict "name" "FRONTEND_APP_HANDLER_SECURE_VIEW_APP_ADDR" "value" "eu.opencloud.api.collaboration") }}
       {{- /* The default roles plus "Can view (secure)" (aa97fe03-...), as in the upstream Docker Compose setup */}}
@@ -569,7 +574,8 @@ Usage: include "opencloud.componentDeployment" (dict
   "pullPolicy" "IfNotPresent"               image pull policy (default: from values.image)
   "replicas"   1                            replicas (default: values.replicaCount or 1)
   "args"       (list ...)                   container args (optional)
-  "env"        (list ...)                   container env (optional)
+  "env"        (list ...)                   container env (optional); add-ons in opencloud.componentsWithEnv also
+                                            load their settings from their env ConfigMap
   "ports"      (list ...)                   container ports
   "volumeMounts" (list ...)                 container volume mounts (optional)
   "volumes"    (list ...)                   pod volumes (optional)
@@ -584,6 +590,7 @@ Usage: include "opencloud.componentDeployment" (dict
 {{- $component := dict "component" .component "context" $ }}
 {{- $image := .image }}
 {{- $pullPolicy := .pullPolicy }}
+{{- $envConfigMap := has .component (fromYamlArray (include "opencloud.componentsWithEnv" $)) }}
 {{- if not $image }}
   {{- $image = include "opencloud.image" (dict "image" $c.image "context" $) }}
   {{- $pullPolicy = $c.image.pullPolicy }}
@@ -611,6 +618,9 @@ spec:
   template:
     metadata:
       {{- $podAnnotations := merge (default (dict) .podAnnotations) (default (dict) $c.podAnnotations) }}
+      {{- if $envConfigMap }}
+        {{- $_ := set $podAnnotations "checksum/env" (include "opencloud.componentEnv" $component | sha256sum) }}
+      {{- end }}
       {{- with $podAnnotations }}
       annotations:
         {{- tpl (toYaml .) $ | nindent 8 }}
@@ -629,6 +639,9 @@ spec:
       automountServiceAccountToken: {{ $.Values.serviceAccount.automount }}
       {{- with $c.priorityClassName }}
       priorityClassName: {{ . }}
+      {{- end }}
+      {{- with $c.runtimeClassName }}
+      runtimeClassName: {{ . }}
       {{- end }}
       {{- with $c.podSecurityContext }}
       securityContext:
@@ -658,9 +671,15 @@ spec:
               {{- tpl (toYaml .) $ | nindent 12 }}
             {{- end }}
           {{- end }}
-          {{- with $c.extraEnvFrom }}
+          {{- if or $envConfigMap $c.extraEnvFrom }}
           envFrom:
-            {{- tpl (toYaml .) $ | nindent 12 }}
+            {{- if $envConfigMap }}
+            - configMapRef:
+                name: {{ include "opencloud.componentName" $component }}-env
+            {{- end }}
+            {{- with $c.extraEnvFrom }}
+              {{- tpl (toYaml .) $ | nindent 12 }}
+            {{- end }}
           {{- end }}
           ports:
             {{- toYaml .ports | nindent 12 }}
@@ -875,4 +894,59 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
     {{- end }}
+{{- end }}
+
+{{/*
+Content of /etc/opencloud/app-registry.yaml: OpenCloud's default file types (services/app-registry, v9.3.0) with
+the Office formats allowed in the "New" menu. Setting the list replaces OpenCloud's built-in one, so keep it complete.
+*/}}
+{{- define "opencloud.appRegistryConfig" -}}
+{{- $office := and .Values.collabora.enabled .Values.collabora.officeFormats.allowCreation }}
+{{- $types := list
+  (list "application/pdf" "pdf" "PDF" "PDF document" false)
+  (list "application/vnd.oasis.opendocument.text" "odt" "Document" "OpenDocument text document" true)
+  (list "application/vnd.oasis.opendocument.spreadsheet" "ods" "Spreadsheet" "OpenDocument spreadsheet document" true)
+  (list "application/vnd.oasis.opendocument.presentation" "odp" "Presentation" "OpenDocument presentation document" true)
+  (list "application/vnd.openxmlformats-officedocument.wordprocessingml.document" "docx" "Microsoft Word" "Microsoft Word document" $office)
+  (list "application/vnd.openxmlformats-officedocument.wordprocessingml.form" "docxf" "Form Document" "Form Document" false)
+  (list "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" "xlsx" "Microsoft Excel" "Microsoft Excel document" $office)
+  (list "application/vnd.openxmlformats-officedocument.presentationml.presentation" "pptx" "Microsoft PowerPoint" "Microsoft PowerPoint document" $office)
+  (list "application/vnd.jupyter" "ipynb" "Jupyter Notebook" "Jupyter Notebook" false)
+  (list "text/markdown" "md" "Markdown file" "Markdown file" true)
+  (list "application/compressed-markdown" "zmd" "Compressed markdown file" "Compressed markdown file" false)
+  (list "application/vnd.geogebra.slides" "ggs" "GeoGebra Slides" "GeoGebra Slides" false)
+}}
+{{- $mimetypes := list }}
+{{- range $types }}
+  {{- $mimetypes = append $mimetypes (dict "mime_type" (index . 0) "extension" (index . 1) "name" (index . 2) "description" (index . 3) "allow_creation" (index . 4)) }}
+{{- end }}
+{{- toYaml (dict "app_registry" (dict "mimetypes" $mimetypes)) }}
+{{- end }}
+
+{{/*
+Script of the Collabora init container that installs the Microsoft core fonts. The SHA-256 sums are those of
+Debian's ttf-mscorefonts-installer (cabfiles.sha256sums).
+Usage: include "opencloud.msCoreFontsScript" .Values.collabora.fonts.msCoreFonts
+*/}}
+{{- define "opencloud.msCoreFontsScript" -}}
+command -v cabextract >/dev/null || apk add --no-cache cabextract >/dev/null
+cd "$(mktemp -d)"
+cat > SHA256SUMS <<'SUMS'
+0524fe42951adc3a7eb870e32f0920313c71f170c859b5f770d82b4ee111e970  andale32.exe
+85297a4d146e9c87ac6f74822734bdee5f4b2a722d7eaa584b7f2cbf76f478f6  arial32.exe
+a425f0ffb6a1a5ede5b979ed6177f4f4f4fdef6ae7c302a7b7720ef332fec0a8  arialb32.exe
+9c6df3feefde26d4e41d4a4fe5db2a89f9123a772594d7f59afd062625cd204e  comic32.exe
+bb511d861655dde879ae552eb86b134d6fae67cb58502e6ff73ec5d9151f3384  courie32.exe
+2c2c7dcda6606ea5cf08918fb7cd3f3359e9e84338dc690013f20cd42e930301  georgi32.exe
+6061ef3b7401d9642f5dfdb5f2b376aa14663f6275e60a51207ad4facf2fccfb  impact32.exe
+db56595ec6ef5d3de5c24994f001f03b2a13e37cee27bc25c58f6f43e8f807ab  times32.exe
+5a690d9bb8510be1b8b4fe49f1f2319651fe51bbe54775ddddd8ef0bd07fdac9  trebuc32.exe
+c1cb61255e363166794e47664e2f21af8e3a26cb6346eb8d2ae2fa85dd5aad96  verdan32.exe
+64595b5abc1080fba8610c5c34fab5863408e806aafe84653ca8575bed17d75a  webdin32.exe
+SUMS
+for f in $(awk '{print $2}' SHA256SUMS); do wget -q -O "$f" "{{ trimSuffix "/" .mirror }}/$f"; done
+sha256sum -c SHA256SUMS
+for f in *.exe; do cabextract -q -L -F '*.ttf' -d /fonts "$f"; done
+chmod 0444 /fonts/*.ttf
+ls /fonts
 {{- end }}

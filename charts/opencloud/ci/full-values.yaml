@@ -82,6 +82,11 @@ clamav:
 collabora:
   enabled: true
   url: https://collabora.example.com
+  fonts:
+    volume:
+      persistentVolumeClaim:
+        claimName: collabora-fonts
+        readOnly: true
   admin:
     existingSecret:
       name: collabora-admin

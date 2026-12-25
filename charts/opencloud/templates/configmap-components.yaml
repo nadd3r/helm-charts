@@ -1,0 +1,21 @@
+{{- /* One env ConfigMap per enabled add-on that has settings; see templates/_component-env.tpl */}}
+{{- range $component := (fromYamlArray (include "opencloud.componentsWithEnv" .)) }}
+{{- if (index $.Values $component).enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "opencloud.componentName" (dict "component" $component "context" $) }}-env
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "opencloud.componentLabels" (dict "component" $component "context" $) | nindent 4 }}
+  {{- with (include "opencloud.annotations" (dict "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+data:
+  {{- range (fromYamlArray (include "opencloud.componentEnv" (dict "component" $component "context" $))) }}
+  {{ .name }}: {{ .value | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}

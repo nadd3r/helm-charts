@@ -847,6 +847,46 @@ collabora:
   # -- Extra `coolwsd` settings added to `extra_params`, e.g. `--o:logging.level=warning`.
   # @section -- Collabora
   extraParams: []
+  officeFormats:
+    # -- Offer Microsoft Word, Excel and PowerPoint files (docx, xlsx, pptx) in the web UI's "New" menu. OpenCloud
+    # only offers OpenDocument files there by default; existing Office files open either way. The chart writes
+    # `app-registry.yaml` with OpenCloud's default file types, unless `opencloud.configFiles` sets that file.
+    # @section -- Collabora
+    allowCreation: true
+  fonts:
+    # -- Volume with extra fonts (TTF/OTF files, in sub-directories if you like), e.g. `persistentVolumeClaim`,
+    # `configMap`, `image` or `hostPath`. It is mounted read-only into Collabora and into the template its document
+    # jails are built from.
+    # @section -- Collabora
+    volume: {}
+    #  persistentVolumeClaim:
+    #    claimName: collabora-fonts
+    msCoreFonts:
+      # -- Download the Microsoft core fonts (Andale Mono, Arial, Arial Black, Comic Sans MS, Courier New, Georgia,
+      # Impact, Times New Roman, Trebuchet MS, Verdana, Webdings) when the pod starts, as Debian's
+      # `ttf-mscorefonts-installer` does. Enabling this accepts Microsoft's core fonts EULA. An init container fetches
+      # the original installers from `mirror`, checks their SHA-256 sums and extracts the fonts into an in-memory
+      # volume. Needs internet access, and runs as root to install `cabextract` unless the image already has it.
+      # Calibri and Cambria are not part of them; Collabora ships the metric-compatible Carlito and Caladea.
+      # @section -- Collabora
+      enabled: false
+      # -- Base URL the installers (`arial32.exe`, ...) are downloaded from.
+      # @section -- Collabora
+      mirror: https://downloads.sourceforge.net/corefonts
+      image:
+        # -- Image of the init container. It needs `wget` and `sha256sum`, and `cabextract` or `apk`.
+        # @section -- Collabora
+        repository: alpine
+        # -- Image tag.
+        # @section -- Collabora
+        tag: "3.25.1"
+        # -- Image pull policy.
+        # @section -- Collabora
+        pullPolicy: IfNotPresent
+    # -- URL of a font configuration JSON (`remote_font_config.url`). Collabora downloads the fonts it lists and
+    # checks the file for changes every minute.
+    # @section -- Collabora
+    remoteConfigUrl: ""
   admin:
     # -- Username of the Collabora admin console (`/browser/dist/admin/admin.html`). Also used to scrape metrics.
     # Ignored when `existingSecret.name` is set.
@@ -870,13 +910,18 @@ collabora:
     existingSecret:
       # -- Existing Secret holding the WOPI proof key, an RSA private key in PEM format, e.g. from
       # `openssl genrsa -traditional 4096`. When empty, an init container generates a new key in an emptyDir every
-      # time the pod starts, as the upstream Docker Compose setup does; documents that are open at that moment must
-      # be reloaded.
+      # time the pod starts, as the upstream Docker Compose setup does; documents cannot be opened until OpenCloud
+      # fetches the new public key (see `cacheDuration`), and documents open at that moment must be reloaded.
       # @section -- Collabora
       name: ""
       # -- Key in the existing Secret holding the proof key.
       # @section -- Collabora
       key: proof_key
+    # -- How long OpenCloud caches Collabora's public proof key (`COLLABORATION_APP_PROOF_DURATION`). OpenCloud does
+    # not refetch it when a signature fails, so after Collabora gets a new key, documents fail to open for up to this
+    # long. When empty: `5m` with a generated key, OpenCloud's default `12h` with `existingSecret`.
+    # @section -- Collabora
+    cacheDuration: ""
     generator:
       image:
         # -- Image of the init container that generates the proof key when `existingSecret.name` is empty. It
@@ -926,24 +971,26 @@ collabora:
   # -- Priority class for the pod.
   # @section -- Collabora Pod
   priorityClassName: ""
-  # -- Extra volumes added to the pod (templated), e.g. extra fonts.
+  # -- Runtime class for the pod. A cluster can exempt a RuntimeClass from Pod Security admission, which lets only
+  # Collabora run with `SYS_ADMIN` (see the README).
+  # @section -- Collabora Pod
+  runtimeClassName: ""
+  # -- Extra volumes added to the pod (templated).
   # @section -- Collabora Pod
   extraVolumes: []
 
-  # -- Container security context. Collabora's `coolforkit-caps` helper builds a chroot jail for each document
-  # with the `CHOWN`, `FOWNER` and `SYS_CHROOT` capabilities, which the Pod Security `baseline` profile allows. It
-  # gets them through file capabilities, so privilege escalation must stay allowed. Add `SYS_ADMIN` (only allowed
-  # in `privileged` namespaces) to let Collabora bind-mount its jails instead of copying them; without it, the
-  # chart sets `mount_jail_tree=false`. Without any of them, Collabora falls back to a less isolated landlock jail.
+  # -- Container security context. By default Collabora runs without capabilities and isolates documents with its
+  # unprivileged (landlock) sandbox: the chart sets `security.capabilities=false`. To let `coolforkit-caps` build a
+  # chroot jail per document, add `CHOWN`, `FOWNER` and `SYS_CHROOT` (allowed by the Pod Security `baseline`
+  # profile) and remove `allowPrivilegeEscalation: false`, because the helper gets them through file capabilities.
+  # Add `SYS_ADMIN` as well (only allowed in `privileged` namespaces) to bind-mount the jails instead of copying
+  # them; without it, the chart sets `mount_jail_tree=false`.
   # @section -- Collabora Container
   securityContext:
+    allowPrivilegeEscalation: false
     capabilities:
       drop:
         - ALL
-      add:
-        - CHOWN
-        - FOWNER
-        - SYS_CHROOT
   # -- Container resource requests and limits.
   # @section -- Collabora Container
   resources: {}

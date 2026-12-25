@@ -1,27 +1,8 @@
 {{- if .Values.collabora.enabled }}
 {{- $co := .Values.collabora }}
-{{- $oc := urlParse .Values.opencloud.url }}
-{{- $collabora := urlParse $co.url }}
-{{- $params := list
-  "--o:ssl.enable=false"
-  (printf "--o:ssl.termination=%t" (eq $collabora.scheme "https"))
-  (printf "--o:server_name=%s" $collabora.host)
-  "--o:welcome.enable=false"
-  "--o:remote_links.enable=true"
-  (printf "--o:net.frame_ancestors=%s" $oc.host)
-  (printf "--o:net.lok_allow.host[14]=%s" $oc.host)
-  (printf "--o:home_mode.enable=%t" $co.homeMode)
-}}
-{{- /* Bind-mounting the jails needs CAP_SYS_ADMIN; without it Collabora copies them instead */}}
-{{- $caps := ((($co.securityContext | default dict).capabilities | default dict).add | default list) }}
-{{- if not (or (has "SYS_ADMIN" $caps) (has "CAP_SYS_ADMIN" $caps) ($co.securityContext | default dict).privileged) }}
-  {{- $params = append $params "--o:mount_jail_tree=false" }}
-{{- end }}
 {{- $secretName := include "opencloud.collaboraSecretName" . }}
+{{- /* The admin credentials come from a Secret; the other settings from the env ConfigMap */}}
 {{- $env := list
-  (dict "name" "aliasgroup1" "value" (printf "%s://%s" $oc.scheme $oc.host))
-  (dict "name" "extra_params" "value" (concat $params $co.extraParams | join " "))
-  (dict "name" "DONT_GEN_SSL_CERT" "value" "true")
   (dict "name" "username" "valueFrom" (dict "secretKeyRef" (dict "name" $secretName "key" $co.admin.existingSecret.usernameKey)))
   (dict "name" "password" "valueFrom" (dict "secretKeyRef" (dict "name" $secretName "key" $co.admin.existingSecret.passwordKey)))
 }}
@@ -41,6 +22,27 @@
     "args" (list "genrsa" "-traditional" "-out" "/proof/proof_key" "4096")
     "securityContext" (dict "allowPrivilegeEscalation" false "readOnlyRootFilesystem" true "capabilities" (dict "drop" (list "ALL")))
     "volumeMounts" (list (dict "name" "proof-key" "mountPath" "/proof"))) }}
+{{- end }}
+{{- /* Extra fonts: into Collabora itself and into the systemplate its document jails are built from */}}
+{{- with $co.fonts.volume }}
+  {{- $volumes = append $volumes (merge (dict "name" "fonts") (deepCopy .)) }}
+  {{- $volumeMounts = append $volumeMounts (dict "name" "fonts" "mountPath" "/usr/share/fonts/truetype/more" "readOnly" true) }}
+  {{- $volumeMounts = append $volumeMounts (dict "name" "fonts" "mountPath" "/opt/cool/systemplate/usr/share/fonts/truetype/more" "readOnly" true) }}
+{{- end }}
+{{- /* Microsoft core fonts: downloaded, verified and extracted by an init container */}}
+{{- with $co.fonts.msCoreFonts }}
+{{- if .enabled }}
+  {{- $volumes = append $volumes (dict "name" "mscorefonts" "emptyDir" (dict "medium" "Memory" "sizeLimit" "64Mi")) }}
+  {{- $volumeMounts = append $volumeMounts (dict "name" "mscorefonts" "mountPath" "/usr/share/fonts/truetype/mscorefonts" "readOnly" true) }}
+  {{- $volumeMounts = append $volumeMounts (dict "name" "mscorefonts" "mountPath" "/opt/cool/systemplate/usr/share/fonts/truetype/mscorefonts" "readOnly" true) }}
+  {{- $initContainers = append $initContainers (dict
+    "name" "mscorefonts"
+    "image" (printf "%s:%s" .image.repository (toString .image.tag))
+    "imagePullPolicy" .image.pullPolicy
+    "command" (list "sh" "-ec" (include "opencloud.msCoreFontsScript" .))
+    "securityContext" (dict "runAsUser" 0 "runAsGroup" 0 "runAsNonRoot" false "allowPrivilegeEscalation" false "capabilities" (dict "drop" (list "ALL")))
+    "volumeMounts" (list (dict "name" "mscorefonts" "mountPath" "/fonts"))) }}
+{{- end }}
 {{- end }}
 {{- $podAnnotations := dict }}
 {{- if not $co.admin.existingSecret.name }}

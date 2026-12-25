@@ -1,14 +1,8 @@
 {{- if .Values.yjs.enabled }}
 {{- $y := .Values.yjs }}
-{{- $env := list
-  (dict "name" "PORT" "value" "1234")
-  (dict "name" "OPENCLOUD_URL" "value" (include "opencloud.serverUrl" .))
-  (dict "name" "SHUTDOWN_GRACE_PERIOD_MS" "value" (include "opencloud.envString" $y.shutdownGracePeriodMs))
-}}
 {{- include "opencloud.componentDeployment" (dict
   "component" "yjs"
   "values" $y
-  "env" $env
   "ports" (list (dict "name" "http" "containerPort" 1234 "protocol" "TCP"))
   "volumeMounts" (list (dict "name" "tmp" "mountPath" "/tmp"))
   "volumes" (list (dict "name" "tmp" "emptyDir" (dict)))

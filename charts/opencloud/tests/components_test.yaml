@@ -16,6 +16,7 @@ templates:
   - templates/service-yjs.yaml
   - templates/secret.yaml
   - templates/configmap.yaml
+  - templates/configmap-components.yaml
 release:
   name: test
 values:
@@ -40,6 +41,7 @@ tests:
       - templates/service-collabora.yaml
       - templates/service-radicale.yaml
       - templates/service-yjs.yaml
+      - templates/configmap-components.yaml
     asserts:
       - hasDocuments:
           count: 0
@@ -110,43 +112,105 @@ tests:
           value:
             - thumbnails
             - server
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: MICRO_REGISTRY
-            value: memory
+
+  - it: keeps the thumbnails service registry in memory
+    template: templates/configmap-components.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-thumbnails-env
+    set:
+      thumbnails.enabled: true
+    asserts:
+      - equal:
+          path: data.MICRO_REGISTRY
+          value: memory
 
   - it: configures imagor to accept uploads only
-    template: templates/deployment-imagor.yaml
+    template: templates/configmap-components.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-imagor-env
     set:
       imagor.enabled: true
       imagor.maxSourceSize: 1000
     asserts:
       - equal:
+          path: data.UPLOAD_LOADER_MAX_ALLOWED_SIZE
+          value: "1000"
+      - equal:
+          path: data.HTTP_LOADER_DISABLE
+          value: "true"
+      - equal:
+          path: data.VIPS_MAX_WIDTH
+          value: "7680"
+
+  - it: loads the settings from the env ConfigMap so extraEnv overrides them
+    template: templates/deployment-imagor.yaml
+    set:
+      imagor.enabled: true
+      imagor.extraEnv:
+        - name: VIPS_MAX_WIDTH
+          value: "16384"
+    asserts:
+      - equal:
           path: spec.template.spec.containers[0].image
           value: shumc/imagor:1.10.7
-      - contains:
+      - equal:
+          path: spec.template.spec.containers[0].envFrom[0]
+          value:
+            configMapRef:
+              name: test-opencloud-imagor-env
+      - equal:
           path: spec.template.spec.containers[0].env
-          content:
-            name: UPLOAD_LOADER_MAX_ALLOWED_SIZE
-            value: "1000"
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: HTTP_LOADER_DISABLE
-            value: "true"
+          value:
+            - name: VIPS_MAX_WIDTH
+              value: "16384"
+      - exists:
+          path: spec.template.metadata.annotations["checksum/env"]
 
-  - it: matches ClamAV's stream limit to the scan size
-    template: templates/deployment-clamav.yaml
+  - it: keeps clamd's limits at the default scan size
+    template: templates/configmap-components.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-clamav-env
+    set:
+      clamav.enabled: true
+    asserts:
+      - equal:
+          path: data
+          value:
+            CLAMD_CONF_StreamMaxLength: 100M
+
+  - it: raises clamd's file and scan limits with a larger scan size
+    template: templates/configmap-components.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-clamav-env
+    set:
+      clamav.enabled: true
+      clamav.maxScanSize: 1GB
+    asserts:
+      - equal:
+          path: data
+          value:
+            CLAMD_CONF_StreamMaxLength: 1G
+            CLAMD_CONF_MaxFileSize: 1G
+            CLAMD_CONF_MaxScanSize: 1G
+
+  - it: raises only clamd's file limit below its scan limit
+    template: templates/configmap-components.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-clamav-env
     set:
       clamav.enabled: true
       clamav.maxScanSize: 250MB
     asserts:
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: CLAMD_CONF_StreamMaxLength
-            value: 250M
+      - equal:
+          path: data
+          value:
+            CLAMD_CONF_StreamMaxLength: 250M
+            CLAMD_CONF_MaxFileSize: 250M
 
   - it: keeps the ClamAV database in an emptyDir or a PVC
     template: templates/deployment-clamav.yaml
@@ -162,23 +226,30 @@ tests:
               claimName: test-opencloud-clamav
 
   - it: configures Collabora for OpenCloud
-    template: templates/deployment-collabora.yaml
+    template: templates/configmap-components.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-collabora-env
     set:
       collabora.enabled: true
       collabora.extraParams:
         - --o:logging.level=warning
     asserts:
       - equal:
+          path: data.aliasgroup1
+          value: https://cloud.example.com
+      - matchRegex:
+          path: data.extra_params
+          pattern: ^--o:ssl.enable=false --o:ssl.termination=true --o:server_name=collabora.example.com .*--o:net.frame_ancestors=cloud.example.com .* --o:logging.level=warning$
+
+  - it: reads the Collabora admin credentials from the Secret
+    template: templates/deployment-collabora.yaml
+    set:
+      collabora.enabled: true
+    asserts:
+      - equal:
           path: spec.template.spec.containers[0].image
           value: collabora/code:26.04.6.2.1
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: aliasgroup1
-            value: https://cloud.example.com
-      - matchRegex:
-          path: spec.template.spec.containers[0].env[1].value
-          pattern: ^--o:ssl.enable=false --o:ssl.termination=true --o:server_name=collabora.example.com .*--o:net.frame_ancestors=cloud.example.com .* --o:logging.level=warning$
       - contains:
           path: spec.template.spec.containers[0].env
           content:
@@ -187,6 +258,9 @@ tests:
               secretKeyRef:
                 name: test-opencloud-collabora
                 key: password
+      - equal:
+          path: spec.template.spec.containers[0].envFrom[0].configMapRef.name
+          value: test-opencloud-collabora-env
       - exists:
           path: spec.template.metadata.annotations["checksum/secret"]
 
@@ -280,31 +354,150 @@ tests:
             subPath: proof_key
             readOnly: true
 
-  - it: grants the baseline jail capabilities and skips bind mounts without SYS_ADMIN
-    template: templates/deployment-collabora.yaml
+  - it: runs Collabora without capabilities and its unprivileged sandbox by default
+    templates:
+      - templates/deployment-collabora.yaml
+      - templates/configmap-components.yaml
     set:
       collabora.enabled: true
     asserts:
       - equal:
-          path: spec.template.spec.containers[0].securityContext.capabilities
+          path: spec.template.spec.containers[0].securityContext
           value:
-            drop: [ALL]
-            add: [CHOWN, FOWNER, SYS_CHROOT]
-      - notExists:
-          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+        template: templates/deployment-collabora.yaml
       - matchRegex:
-          path: spec.template.spec.containers[0].env[1].value
-          pattern: --o:mount_jail_tree=false
+          path: data.extra_params
+          pattern: --o:security.capabilities=false --o:mount_jail_tree=false$
+        template: templates/configmap-components.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-opencloud-collabora-env
+
+  - it: uses chroot jails when the jail capabilities are granted
+    template: templates/configmap-components.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-collabora-env
+    set:
+      collabora.enabled: true
+      collabora.securityContext:
+        capabilities:
+          drop: [ALL]
+          add: [CHOWN, FOWNER, SYS_CHROOT]
+    asserts:
+      - notMatchRegex:
+          path: data.extra_params
+          pattern: security.capabilities
+      - matchRegex:
+          path: data.extra_params
+          pattern: --o:mount_jail_tree=false$
 
   - it: keeps bind-mounted jails when SYS_ADMIN is granted
+    template: templates/configmap-components.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-collabora-env
+    set:
+      collabora.enabled: true
+      collabora.securityContext:
+        capabilities:
+          drop: [ALL]
+          add: [CHOWN, FOWNER, SYS_CHROOT, SYS_ADMIN]
+    asserts:
+      - exists:
+          path: data.extra_params
+      - notMatchRegex:
+          path: data.extra_params
+          pattern: mount_jail_tree|security.capabilities
+
+  - it: downloads and verifies the Microsoft core fonts in an init container
     template: templates/deployment-collabora.yaml
     set:
       collabora.enabled: true
-      collabora.securityContext.capabilities.add: [CHOWN, FOWNER, SYS_CHROOT, SYS_ADMIN]
+      collabora.fonts.msCoreFonts.enabled: true
+      collabora.fonts.msCoreFonts.mirror: https://mirror.example.com/corefonts/
     asserts:
-      - notMatchRegex:
-          path: spec.template.spec.containers[0].env[1].value
-          pattern: mount_jail_tree
+      - equal:
+          path: spec.template.spec.initContainers[1].name
+          value: mscorefonts
+      - equal:
+          path: spec.template.spec.initContainers[1].image
+          value: alpine:3.25.1
+      - matchRegex:
+          path: spec.template.spec.initContainers[1].command[2]
+          pattern: wget -q -O "\$f" "https://mirror.example.com/corefonts/\$f"
+      - matchRegex:
+          path: spec.template.spec.initContainers[1].command[2]
+          pattern: 85297a4d146e9c87ac6f74822734bdee5f4b2a722d7eaa584b7f2cbf76f478f6  arial32.exe
+      - matchRegex:
+          path: spec.template.spec.initContainers[1].command[2]
+          pattern: sha256sum -c SHA256SUMS
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: mscorefonts
+            emptyDir:
+              medium: Memory
+              sizeLimit: 64Mi
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: mscorefonts
+            mountPath: /usr/share/fonts/truetype/mscorefonts
+            readOnly: true
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: mscorefonts
+            mountPath: /opt/cool/systemplate/usr/share/fonts/truetype/mscorefonts
+            readOnly: true
+
+  - it: mounts extra fonts into Collabora and its jail template
+    template: templates/deployment-collabora.yaml
+    set:
+      collabora.enabled: true
+      collabora.fonts.volume:
+        persistentVolumeClaim:
+          claimName: collabora-fonts
+      collabora.runtimeClassName: collabora
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: fonts
+            persistentVolumeClaim:
+              claimName: collabora-fonts
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: fonts
+            mountPath: /usr/share/fonts/truetype/more
+            readOnly: true
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: fonts
+            mountPath: /opt/cool/systemplate/usr/share/fonts/truetype/more
+            readOnly: true
+      - equal:
+          path: spec.template.spec.runtimeClassName
+          value: collabora
+
+  - it: lets Collabora download fonts from a font configuration
+    template: templates/configmap-components.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-collabora-env
+    set:
+      collabora.enabled: true
+      collabora.fonts.remoteConfigUrl: https://fonts.example.com/fonts.json
+    asserts:
+      - matchRegex:
+          path: data.extra_params
+          pattern: --o:remote_font_config.url=https://fonts.example.com/fonts.json
 
   - it: mounts the Radicale configuration and data
     template: templates/deployment-radicale.yaml
@@ -327,19 +520,24 @@ tests:
           path: spec.template.metadata.annotations["checksum/config"]
 
   - it: points Yjs at OpenCloud and waits for it on shutdown
-    template: templates/deployment-yjs.yaml
+    templates:
+      - templates/deployment-yjs.yaml
+      - templates/configmap-components.yaml
     set:
       yjs.enabled: true
       yjs.shutdownGracePeriodMs: 30000
     asserts:
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: OPENCLOUD_URL
-            value: http://test-opencloud:9200
+      - equal:
+          path: data.OPENCLOUD_URL
+          value: http://test-opencloud:9200
+        template: templates/configmap-components.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-opencloud-yjs-env
       - equal:
           path: spec.template.spec.terminationGracePeriodSeconds
           value: 35
+        template: templates/deployment-yjs.yaml
 
   - it: uses the top-level scheduling values unless the service sets its own
     templates:

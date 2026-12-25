@@ -34,6 +34,10 @@ data:
   proxy.yaml: |
     {{- . | nindent 4 }}
   {{- end }}
+  {{- if and .Values.collabora.enabled .Values.collabora.officeFormats.allowCreation (not (hasKey .Values.opencloud.configFiles "app-registry.yaml")) }}
+  app-registry.yaml: |
+    {{- include "opencloud.appRegistryConfig" . | nindent 4 }}
+  {{- end }}
   {{- with .Values.opencloud.passwordPolicy.bannedPasswords }}
   banned-password-list.txt: |
     {{- range . }}

@@ -409,6 +409,97 @@ tests:
           path: data["proxy.yaml"]
       - notExists:
           path: data["banned-password-list.txt"]
+      - notExists:
+          path: data["app-registry.yaml"]
+
+  - it: refetches a generated Collabora proof key after five minutes
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-env
+    set:
+      collabora.enabled: true
+    asserts:
+      - equal:
+          path: data.COLLABORATION_APP_PROOF_DURATION
+          value: 5m
+
+  - it: keeps OpenCloud's proof key cache with an existing key unless set
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-env
+    set:
+      collabora.enabled: true
+      collabora.proofKey.existingSecret.name: collabora-proof-key
+    asserts:
+      - notExists:
+          path: data.COLLABORATION_APP_PROOF_DURATION
+
+  - it: sets the proof key cache duration
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-env
+    set:
+      collabora.enabled: true
+      collabora.proofKey.existingSecret.name: collabora-proof-key
+      collabora.proofKey.cacheDuration: 1h
+    asserts:
+      - equal:
+          path: data.COLLABORATION_APP_PROOF_DURATION
+          value: 1h
+
+  - it: lets users create Office files when Collabora is enabled
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-config
+    set:
+      collabora.enabled: true
+    asserts:
+      - matchRegex:
+          path: data["app-registry.yaml"]
+          pattern: "- allow_creation: true\\n    description: Microsoft Word document\\n    extension: docx\\n"
+      - matchRegex:
+          path: data["app-registry.yaml"]
+          pattern: "- allow_creation: true\\n    description: Microsoft Excel document\\n"
+      - matchRegex:
+          path: data["app-registry.yaml"]
+          pattern: "- allow_creation: true\\n    description: Microsoft PowerPoint document\\n"
+      - matchRegex:
+          path: data["app-registry.yaml"]
+          pattern: "extension: ggs"
+
+  - it: lets opencloud.configFiles replace app-registry.yaml
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-config
+    set:
+      collabora.enabled: true
+      opencloud.configFiles:
+        app-registry.yaml:
+          app_registry:
+            mimetypes: []
+    asserts:
+      - equal:
+          path: data["app-registry.yaml"]
+          value: |
+            app_registry:
+              mimetypes: []
+
+  - it: renders no app-registry.yaml when Office creation is off
+    template: templates/configmap.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-opencloud-config
+    set:
+      collabora.enabled: true
+      collabora.officeFormats.allowCreation: false
+    asserts:
+      - notExists:
+          path: data["app-registry.yaml"]
 
   - it: routes Radicale, Yjs and extra routes through the proxy
     template: templates/configmap.yaml
