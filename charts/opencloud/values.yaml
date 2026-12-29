@@ -571,7 +571,7 @@ tika:
     repository: apache/tika
     # -- Image tag. Append `-full` for OCR and more formats, at the cost of a much larger image.
     # @section -- Tika Image
-    tag: "4.2.0"
+    tag: "4.3.0"
     # -- Image pull policy.
     # @section -- Tika Image
     pullPolicy: IfNotPresent
