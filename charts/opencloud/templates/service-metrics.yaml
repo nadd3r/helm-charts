@@ -1,0 +1,23 @@
+{{- if (include "opencloud.metricsServiceEnabled" .) }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "opencloud.fullname" . }}-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opencloud.labels" . | nindent 4 }}
+    app.kubernetes.io/component: metrics
+  {{- with (include "opencloud.annotations" (dict "annotations" .Values.metrics.service.annotations "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.metrics.service.type }}
+  ports:
+    - name: metrics
+      port: {{ .Values.metrics.service.port }}
+      targetPort: debug
+      protocol: TCP
+  selector:
+    {{- include "opencloud.componentSelectorLabels" (dict "component" "opencloud" "context" $) | nindent 4 }}
+{{- end }}

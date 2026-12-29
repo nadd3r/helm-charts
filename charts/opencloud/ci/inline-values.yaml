@@ -1,0 +1,48 @@
+# Optional services with inline credentials, the separate thumbnails service and the Collabora Ingress.
+opencloud:
+  url: https://cloud.example.com
+  ids:
+    systemUser: 7a5c4c5e-6b1f-4b2a-9d1e-2f3a4b5c6d7e
+    serviceAccount: 8b6d5d6f-7c2a-4c3b-8e2f-3a4b5c6d7e8f
+    storageUsersMount: 9c7e6e7a-8d3b-4d4c-9f3a-4b5c6d7e8f9a
+    graphApplication: 0d8f7f8b-9e4c-4e5d-8a4b-5c6d7e8f9a0b
+    adminUser: 1e9a8a9c-0f5d-4f6e-9b5c-6d7e8f9a0b1c
+  secrets:
+    jwtSecret: ci-jwt-secret-0123456789abcdef0123456789abcdef
+    transferSecret: ci-transfer-secret-0123456789abcdef01234567
+    machineAuthApiKey: ci-machine-auth-0123456789abcdef0123456789
+    systemUserApiKey: ci-system-user-0123456789abcdef0123456789ab
+    serviceAccountSecret: ci-service-account-0123456789abcdef012345
+    urlSigningSecret: ci-url-signing-0123456789abcdef0123456789ab
+    wopiSecret: ci-wopi-secret-0123456789abcdef0123456789abcd
+  idm:
+    adminPassword: ci-admin-password
+    servicePassword: ci-idm-service-password
+    revaServicePassword: ci-reva-service-password
+    idpServicePassword: ci-idp-service-password
+  oidc:
+    enabled: true
+    issuer: https://auth.example.com/application/o/opencloud/
+  smtp:
+    host: smtp.example.com
+    sender: OpenCloud <cloud@example.com>
+    username: opencloud
+    password: smtp-password
+metrics:
+  token:
+    value: ci-metrics-token
+  serviceMonitor:
+    enabled: true
+ingress:
+  enabled: true
+thumbnails:
+  enabled: true
+clamav:
+  enabled: true
+collabora:
+  enabled: true
+  url: https://collabora.example.com
+  admin:
+    password: ci-collabora-password
+  ingress:
+    enabled: true

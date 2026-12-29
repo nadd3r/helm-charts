@@ -1,0 +1,11 @@
+{{- if .Values.yjs.enabled }}
+{{- $y := .Values.yjs }}
+{{- include "opencloud.componentDeployment" (dict
+  "component" "yjs"
+  "values" $y
+  "ports" (list (dict "name" "http" "containerPort" 1234 "protocol" "TCP"))
+  "volumeMounts" (list (dict "name" "tmp" "mountPath" "/tmp"))
+  "volumes" (list (dict "name" "tmp" "emptyDir" (dict)))
+  "terminationGracePeriodSeconds" (add (div (int64 $y.shutdownGracePeriodMs) 1000) 5)
+  "context" $) }}
+{{- end }}

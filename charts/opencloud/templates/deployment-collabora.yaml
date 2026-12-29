@@ -1,0 +1,61 @@
+{{- if .Values.collabora.enabled }}
+{{- $co := .Values.collabora }}
+{{- $secretName := include "opencloud.collaboraSecretName" . }}
+{{- /* The admin credentials come from a Secret; the other settings from the env ConfigMap */}}
+{{- $env := list
+  (dict "name" "username" "valueFrom" (dict "secretKeyRef" (dict "name" $secretName "key" $co.admin.existingSecret.usernameKey)))
+  (dict "name" "password" "valueFrom" (dict "secretKeyRef" (dict "name" $secretName "key" $co.admin.existingSecret.passwordKey)))
+}}
+{{- /* The WOPI proof key: from an existing Secret, or generated into an emptyDir by an init container */}}
+{{- $volumeMounts := list (dict "name" "proof-key" "mountPath" "/etc/coolwsd/proof_key" "subPath" "proof_key" "readOnly" true) }}
+{{- $volumes := list }}
+{{- $initContainers := list }}
+{{- with $co.proofKey.existingSecret.name }}
+  {{- $volumes = append $volumes (dict "name" "proof-key" "secret" (dict "secretName" . "defaultMode" 256 "items" (list (dict "key" $co.proofKey.existingSecret.key "path" "proof_key")))) }}
+{{- else }}
+  {{- $generator := $co.proofKey.generator.image }}
+  {{- $volumes = append $volumes (dict "name" "proof-key" "emptyDir" (dict "medium" "Memory" "sizeLimit" "1Mi")) }}
+  {{- $initContainers = append $initContainers (dict
+    "name" "proof-key"
+    "image" (printf "%s:%s" $generator.repository (toString $generator.tag))
+    "imagePullPolicy" $generator.pullPolicy
+    "args" (list "genrsa" "-traditional" "-out" "/proof/proof_key" "4096")
+    "securityContext" (dict "allowPrivilegeEscalation" false "readOnlyRootFilesystem" true "capabilities" (dict "drop" (list "ALL")))
+    "volumeMounts" (list (dict "name" "proof-key" "mountPath" "/proof"))) }}
+{{- end }}
+{{- /* Extra fonts: into Collabora itself and into the systemplate its document jails are built from */}}
+{{- with $co.fonts.volume }}
+  {{- $volumes = append $volumes (merge (dict "name" "fonts") (deepCopy .)) }}
+  {{- $volumeMounts = append $volumeMounts (dict "name" "fonts" "mountPath" "/usr/share/fonts/truetype/more" "readOnly" true) }}
+  {{- $volumeMounts = append $volumeMounts (dict "name" "fonts" "mountPath" "/opt/cool/systemplate/usr/share/fonts/truetype/more" "readOnly" true) }}
+{{- end }}
+{{- /* Microsoft core fonts: downloaded, verified and extracted by an init container */}}
+{{- with $co.fonts.msCoreFonts }}
+{{- if .enabled }}
+  {{- $volumes = append $volumes (dict "name" "mscorefonts" "emptyDir" (dict "medium" "Memory" "sizeLimit" "64Mi")) }}
+  {{- $volumeMounts = append $volumeMounts (dict "name" "mscorefonts" "mountPath" "/usr/share/fonts/truetype/mscorefonts" "readOnly" true) }}
+  {{- $volumeMounts = append $volumeMounts (dict "name" "mscorefonts" "mountPath" "/opt/cool/systemplate/usr/share/fonts/truetype/mscorefonts" "readOnly" true) }}
+  {{- $initContainers = append $initContainers (dict
+    "name" "mscorefonts"
+    "image" (printf "%s:%s" .image.repository (toString .image.tag))
+    "imagePullPolicy" .image.pullPolicy
+    "command" (list "sh" "-ec" (include "opencloud.msCoreFontsScript" .))
+    "securityContext" (dict "runAsUser" 0 "runAsGroup" 0 "runAsNonRoot" false "allowPrivilegeEscalation" false "capabilities" (dict "drop" (list "ALL")))
+    "volumeMounts" (list (dict "name" "mscorefonts" "mountPath" "/fonts"))) }}
+{{- end }}
+{{- end }}
+{{- $podAnnotations := dict }}
+{{- if not $co.admin.existingSecret.name }}
+  {{- $_ := set $podAnnotations "checksum/secret" (include (print $.Template.BasePath "/secret.yaml") . | sha256sum) }}
+{{- end }}
+{{- include "opencloud.componentDeployment" (dict
+  "component" "collabora"
+  "values" $co
+  "env" $env
+  "ports" (list (dict "name" "http" "containerPort" 9980 "protocol" "TCP"))
+  "volumeMounts" $volumeMounts
+  "volumes" $volumes
+  "initContainers" $initContainers
+  "podAnnotations" $podAnnotations
+  "context" $) }}
+{{- end }}

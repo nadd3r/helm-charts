@@ -1,0 +1,156 @@
+{{- $oc := .Values.opencloud }}
+{{- $uuid := "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" }}
+
+{{- /* Required settings */}}
+{{- if empty $oc.url }}
+  {{- fail "opencloud.url is required. Set it to the public URL of OpenCloud, e.g. https://cloud.example.com." }}
+{{- end }}
+{{- if not (regexMatch "^https?://[^/]+/?$" $oc.url) }}
+  {{- fail (printf "opencloud.url must be an http:// or https:// URL without a path, got `%s`." $oc.url) }}
+{{- end }}
+
+{{- /* IDs: opencloud init would generate them, the chart needs them set */}}
+{{- range $key := list "systemUser" "serviceAccount" "storageUsersMount" "graphApplication" }}
+  {{- $id := get $oc.ids $key }}
+  {{- if empty $id }}
+    {{- fail (printf "opencloud.ids.%s is required. Generate a UUID once, e.g. with `uuidgen`, and never change it." $key) }}
+  {{- end }}
+  {{- if not (regexMatch $uuid (toString $id)) }}
+    {{- fail (printf "opencloud.ids.%s must be a UUID, got `%s`." $key $id) }}
+  {{- end }}
+{{- end }}
+{{- /* The built-in login signs in the admin user of the built-in directory; an OIDC provider brings its own admins */}}
+{{- $builtinAdmin := and (include "opencloud.builtinIdm" .) (not $oc.oidc.enabled) }}
+{{- if and $builtinAdmin (empty $oc.ids.adminUser) }}
+  {{- fail "opencloud.ids.adminUser is required with the built-in user directory and login. Generate a UUID once, e.g. with `uuidgen`, and never change it." }}
+{{- end }}
+{{- if and $oc.ids.adminUser (not (regexMatch $uuid (toString $oc.ids.adminUser))) }}
+  {{- fail (printf "opencloud.ids.adminUser must be a UUID, got `%s`." $oc.ids.adminUser) }}
+{{- end }}
+
+{{- /* Internal secrets */}}
+{{- if not $oc.secrets.existingSecret.name }}
+  {{- $required := list "jwtSecret" "transferSecret" "machineAuthApiKey" "systemUserApiKey" "serviceAccountSecret" "urlSigningSecret" }}
+  {{- if .Values.collabora.enabled }}
+    {{- $required = append $required "wopiSecret" }}
+  {{- end }}
+  {{- range $key := $required }}
+    {{- if empty (get $oc.secrets $key) }}
+      {{- fail (printf "opencloud.secrets.%s is required. Set it, e.g. from `openssl rand -hex 32`, or use opencloud.secrets.existingSecret.name." $key) }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+
+{{- /* Built-in user directory */}}
+{{- if and (include "opencloud.builtinIdm" .) (not $oc.idm.existingSecret.name) }}
+  {{- $required := list "servicePassword" "revaServicePassword" "idpServicePassword" }}
+  {{- if $builtinAdmin }}
+    {{- $required = prepend $required "adminPassword" }}
+  {{- end }}
+  {{- range $key := $required }}
+    {{- if empty (get $oc.idm $key) }}
+      {{- fail (printf "opencloud.idm.%s is required with the built-in user directory. Set it or use opencloud.idm.existingSecret.name." $key) }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+
+{{- /* External LDAP */}}
+{{- $ldap := $oc.ldap }}
+{{- if $ldap.enabled }}
+  {{- if not (regexMatch "^ldaps?://" $ldap.uri) }}
+    {{- fail "opencloud.ldap.uri must be an ldap:// or ldaps:// URI when opencloud.ldap.enabled is true." }}
+  {{- end }}
+  {{- range $key := list "bindDn" "userBaseDn" "groupBaseDn" }}
+    {{- if empty (get $ldap $key) }}
+      {{- fail (printf "opencloud.ldap.%s is required when opencloud.ldap.enabled is true." $key) }}
+    {{- end }}
+  {{- end }}
+  {{- if and (not $ldap.existingSecret.name) (empty $ldap.bindPassword) }}
+    {{- fail "opencloud.ldap.bindPassword or opencloud.ldap.existingSecret.name is required when opencloud.ldap.enabled is true." }}
+  {{- end }}
+{{- end }}
+
+{{- /* External OIDC provider */}}
+{{- $oidc := $oc.oidc }}
+{{- if $oidc.enabled }}
+  {{- if not (regexMatch "^https?://[^/]+" $oidc.issuer) }}
+    {{- fail "opencloud.oidc.issuer must be an http:// or https:// URL when opencloud.oidc.enabled is true." }}
+  {{- end }}
+  {{- if not (has $oidc.roleAssignment.driver (list "default" "oidc")) }}
+    {{- fail (printf "opencloud.oidc.roleAssignment.driver must be `default` or `oidc`, got `%s`." $oidc.roleAssignment.driver) }}
+  {{- end }}
+  {{- range $oidc.roleAssignment.mapping }}
+    {{- if or (empty .roleName) (empty .claimValue) }}
+      {{- fail "Every entry of opencloud.oidc.roleAssignment.mapping needs a roleName and a claimValue." }}
+    {{- end }}
+  {{- end }}
+  {{- if and $oidc.autoprovisionAccounts $ldap.enabled (not $ldap.writeEnabled) }}
+    {{- fail "opencloud.oidc.autoprovisionAccounts needs write access to the LDAP server. Set opencloud.ldap.writeEnabled=true, or disable auto-provisioning when the users already exist in LDAP." }}
+  {{- end }}
+{{- end }}
+
+{{- /* S3 storage */}}
+{{- $s3 := $oc.storage.s3 }}
+{{- if $s3.enabled }}
+  {{- if not (regexMatch "^https?://" $s3.endpoint) }}
+    {{- fail "opencloud.storage.s3.endpoint must be an http:// or https:// URL when opencloud.storage.s3.enabled is true." }}
+  {{- end }}
+  {{- if empty $s3.bucket }}
+    {{- fail "opencloud.storage.s3.bucket is required when opencloud.storage.s3.enabled is true." }}
+  {{- end }}
+  {{- if and (not $s3.existingSecret.name) (or (empty $s3.accessKey) (empty $s3.secretKey)) }}
+    {{- fail "opencloud.storage.s3 needs accessKey and secretKey, or existingSecret.name." }}
+  {{- end }}
+{{- end }}
+
+{{- /* OpenSearch */}}
+{{- if and $oc.search.opensearch.enabled (empty $oc.search.opensearch.addresses) }}
+  {{- fail "opencloud.search.opensearch.addresses needs at least one URL when opencloud.search.opensearch.enabled is true." }}
+{{- end }}
+
+{{- /* SMTP */}}
+{{- if and $oc.smtp.host (empty $oc.smtp.sender) }}
+  {{- fail "opencloud.smtp.sender is required when opencloud.smtp.host is set." }}
+{{- end }}
+{{- if not (has $oc.smtp.encryption (list "starttls" "ssltls" "none")) }}
+  {{- fail (printf "opencloud.smtp.encryption must be `starttls`, `ssltls` or `none`, got `%s`." $oc.smtp.encryption) }}
+{{- end }}
+
+{{- /* Optional services */}}
+{{- if and .Values.thumbnails.enabled .Values.imagor.enabled }}
+  {{- fail "thumbnails.enabled and imagor.enabled cannot both be true: imagor replaces the thumbnails service." }}
+{{- end }}
+{{- $av := .Values.clamav }}
+{{- if $av.enabled }}
+  {{- if not (has $av.maxScanSizeMode (list "partial" "skip")) }}
+    {{- fail (printf "clamav.maxScanSizeMode must be `partial` or `skip`, got `%s`." $av.maxScanSizeMode) }}
+  {{- end }}
+  {{- if not (has $av.infectedFileHandling (list "delete" "abort" "continue")) }}
+    {{- fail (printf "clamav.infectedFileHandling must be `delete`, `abort` or `continue`, got `%s`." $av.infectedFileHandling) }}
+  {{- end }}
+  {{- if not (regexMatch "^[0-9]+([KMG]B?)?$" (toString $av.maxScanSize)) }}
+    {{- fail (printf "clamav.maxScanSize must be a size such as `100MB`, got `%v`." $av.maxScanSize) }}
+  {{- end }}
+{{- end }}
+{{- $co := .Values.collabora }}
+{{- if $co.enabled }}
+  {{- if not (regexMatch "^https?://[^/]+/?$" $co.url) }}
+    {{- fail "collabora.url is required when collabora.enabled is true. Set it to the public URL of Collabora without a path, e.g. https://collabora.example.com." }}
+  {{- end }}
+  {{- if and (not $co.admin.existingSecret.name) (or (empty $co.admin.username) (empty $co.admin.password)) }}
+    {{- fail "collabora.admin.username and collabora.admin.password are required, or collabora.admin.existingSecret.name." }}
+  {{- end }}
+  {{- if and $co.httpRoute.enabled (empty $co.httpRoute.parentRefs) }}
+    {{- fail "collabora.httpRoute.enabled requires at least one entry in collabora.httpRoute.parentRefs." }}
+  {{- end }}
+{{- end }}
+
+{{- /* Networking validation */}}
+{{- if and .Values.httpRoute.enabled (empty .Values.httpRoute.parentRefs) }}
+  {{- fail "httpRoute.enabled requires at least one entry in httpRoute.parentRefs." }}
+{{- end }}
+
+{{- /* extraObjects validation */}}
+{{- if not (kindIs "slice" .Values.extraObjects) }}
+  {{- fail "extraObjects must be a list of Kubernetes manifests." }}
+{{- end }}

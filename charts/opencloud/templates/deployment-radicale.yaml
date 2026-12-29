@@ -1,0 +1,26 @@
+{{- if .Values.radicale.enabled }}
+{{- $r := .Values.radicale }}
+{{- $component := dict "component" "radicale" "context" $ }}
+{{- $dataVolume := dict "name" "data" "emptyDir" (dict) }}
+{{- if $r.persistence.enabled }}
+  {{- $dataVolume = dict "name" "data" "persistentVolumeClaim" (dict "claimName" (default (include "opencloud.componentName" $component) $r.persistence.existingClaim)) }}
+{{- end }}
+{{- $volumeMounts := list
+  (dict "name" "config" "mountPath" "/etc/radicale" "readOnly" true)
+  (dict "name" "data" "mountPath" "/var/lib/radicale")
+  (dict "name" "tmp" "mountPath" "/tmp")
+}}
+{{- $volumes := list
+  (dict "name" "config" "configMap" (dict "name" (include "opencloud.componentName" $component)))
+  $dataVolume
+  (dict "name" "tmp" "emptyDir" (dict))
+}}
+{{- include "opencloud.componentDeployment" (dict
+  "component" "radicale"
+  "values" $r
+  "ports" (list (dict "name" "http" "containerPort" 5232 "protocol" "TCP"))
+  "volumeMounts" $volumeMounts
+  "volumes" $volumes
+  "podAnnotations" (dict "checksum/config" (include "opencloud.radicaleConfig" . | sha256sum))
+  "context" $) }}
+{{- end }}

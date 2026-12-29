@@ -1,0 +1,3 @@
+{{- if .Values.tika.enabled }}
+{{- include "opencloud.componentService" (dict "component" "tika" "values" .Values.tika "portName" "http" "context" $) }}
+{{- end }}

@@ -1,0 +1,9 @@
+{{- if .Values.tika.enabled }}
+{{- include "opencloud.componentDeployment" (dict
+  "component" "tika"
+  "values" .Values.tika
+  "ports" (list (dict "name" "http" "containerPort" 9998 "protocol" "TCP"))
+  "volumeMounts" (list (dict "name" "tmp" "mountPath" "/tmp"))
+  "volumes" (list (dict "name" "tmp" "emptyDir" (dict)))
+  "context" $) }}
+{{- end }}

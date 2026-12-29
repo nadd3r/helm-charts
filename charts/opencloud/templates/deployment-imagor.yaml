@@ -1,0 +1,9 @@
+{{- if .Values.imagor.enabled }}
+{{- include "opencloud.componentDeployment" (dict
+  "component" "imagor"
+  "values" .Values.imagor
+  "ports" (list (dict "name" "http" "containerPort" 8000 "protocol" "TCP"))
+  "volumeMounts" (list (dict "name" "tmp" "mountPath" "/tmp"))
+  "volumes" (list (dict "name" "tmp" "emptyDir" (dict)))
+  "context" $) }}
+{{- end }}

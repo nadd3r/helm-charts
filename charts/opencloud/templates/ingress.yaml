@@ -1,0 +1,19 @@
+{{- if .Values.ingress.enabled }}
+{{- include "opencloud.ingress" (dict
+  "name" (include "opencloud.fullname" .)
+  "ingress" .Values.ingress
+  "service" (include "opencloud.fullname" .)
+  "labels" (include "opencloud.componentLabels" (dict "component" "opencloud" "context" $))
+  "context" $) }}
+{{- end }}
+{{- $co := .Values.collabora }}
+{{- if and $co.enabled $co.ingress.enabled }}
+{{- $component := dict "component" "collabora" "context" $ }}
+---
+{{ include "opencloud.ingress" (dict
+  "name" (include "opencloud.componentName" $component)
+  "ingress" $co.ingress
+  "service" (include "opencloud.componentName" $component)
+  "labels" (include "opencloud.componentLabels" $component)
+  "context" $) }}
+{{- end }}

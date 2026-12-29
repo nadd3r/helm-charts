@@ -1,0 +1,264 @@
+suite: deployment
+templates:
+  - templates/deployment.yaml
+  - templates/configmap.yaml
+  - templates/secret.yaml
+release:
+  name: test
+values:
+  - values/base.yaml
+tests:
+  - it: runs one replica of opencloud server with the Recreate strategy
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - server
+
+  - it: defaults the image tag to the chart appVersion
+    template: templates/deployment.yaml
+    chart:
+      appVersion: 1.2.3
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: opencloudeu/opencloud-rolling:1.2.3
+
+  - it: overrides the image
+    template: templates/deployment.yaml
+    set:
+      image.repository: registry.example.com/opencloud
+      image.tag: 9.0.0
+      image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/opencloud:9.0.0
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+
+  - it: exposes the proxy and debug ports and probes the debug server
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - name: http
+              containerPort: 9200
+              protocol: TCP
+            - name: debug
+              containerPort: 9205
+              protocol: TCP
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value:
+            path: /healthz
+            port: debug
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value:
+            path: /readyz
+            port: debug
+
+  - it: mounts the config read-only and the data volume from the PVC
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: config
+            mountPath: /etc/opencloud
+            readOnly: true
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: data
+            mountPath: /var/lib/opencloud
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: config
+            configMap:
+              name: test-opencloud-config
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: test-opencloud-data
+
+  - it: uses an existing claim
+    template: templates/deployment.yaml
+    set:
+      persistence.existingClaim: my-data
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: my-data
+
+  - it: uses an emptyDir without persistence
+    template: templates/deployment.yaml
+    set:
+      persistence.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            emptyDir: {}
+
+  - it: runs as a non-root user with a read-only root filesystem
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 1000
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+
+  - it: restarts the pod when the configuration or the Secret changes
+    template: templates/deployment.yaml
+    asserts:
+      - exists:
+          path: spec.template.metadata.annotations["checksum/config"]
+      - exists:
+          path: spec.template.metadata.annotations["checksum/secret"]
+
+  - it: does not load the Secret when every credential comes from existing Secrets
+    template: templates/deployment.yaml
+    set:
+      opencloud.secrets.existingSecret.name: oc-secrets
+      opencloud.idm.existingSecret.name: oc-idm
+    asserts:
+      - notExists:
+          path: spec.template.metadata.annotations["checksum/secret"]
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - configMapRef:
+                name: test-opencloud-env
+
+  - it: adds extra env, volumes, init containers and pod metadata (templated)
+    template: templates/deployment.yaml
+    set:
+      extraEnv:
+        - name: OC_LOG_LEVEL
+          value: debug
+      extraEnvFrom:
+        - secretRef:
+            name: "{{ .Release.Name }}-extra"
+      extraVolumes:
+        - name: ldap-ca
+          secret:
+            secretName: ldap-ca
+      extraVolumeMounts:
+        - name: ldap-ca
+          mountPath: /etc/ssl/ldap
+      initContainers:
+        - name: init
+          image: busybox
+      podAnnotations:
+        release: "{{ .Release.Name }}"
+      podLabels:
+        tier: storage
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OC_LOG_LEVEL
+            value: debug
+      - contains:
+          path: spec.template.spec.containers[0].envFrom
+          content:
+            secretRef:
+              name: test-extra
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: ldap-ca
+            secret:
+              secretName: ldap-ca
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: ldap-ca
+            mountPath: /etc/ssl/ldap
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: init
+      - equal:
+          path: spec.template.metadata.annotations.release
+          value: test
+      - equal:
+          path: spec.template.metadata.labels.tier
+          value: storage
+
+  - it: waits for Tika before starting so the search service does not give up
+    template: templates/deployment.yaml
+    set:
+      tika.enabled: true
+      initContainers:
+        - name: init
+          image: busybox
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: wait-for-tika
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: opencloudeu/opencloud-rolling:9.3.0
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: TIKA_URL
+            value: http://test-opencloud-tika:9998
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.initContainers[1].name
+          value: init
+
+  - it: has no init containers by default
+    template: templates/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.initContainers
+
+  - it: sets the scheduling values
+    template: templates/deployment.yaml
+    set:
+      nodeSelector:
+        disk: ssd
+      tolerations:
+        - key: storage
+          operator: Exists
+      priorityClassName: high
+      resources:
+        limits:
+          memory: 2Gi
+    asserts:
+      - equal:
+          path: spec.template.spec.nodeSelector.disk
+          value: ssd
+      - equal:
+          path: spec.template.spec.tolerations[0].key
+          value: storage
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: high
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 2Gi

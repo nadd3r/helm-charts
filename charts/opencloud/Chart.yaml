@@ -1,0 +1,24 @@
+apiVersion: v2
+name: opencloud
+description: OpenCloud, a self-hosted file sync and share platform, with optional office, search, antivirus, calendar and preview services.
+type: application
+version: 0.1.0
+appVersion: "9.3.0"
+kubeVersion: ">=1.29.0-0"
+home: https://opencloud.eu
+icon: https://raw.githubusercontent.com/opencloud-eu/opencloud-compose/main/config/keycloak/themes/opencloud/login/resources/img/logo.svg
+sources:
+  - https://github.com/opencloud-eu/opencloud
+  - https://github.com/opencloud-eu/opencloud-compose
+  - https://github.com/nadd3r/helm-charts/tree/main/charts/opencloud
+keywords:
+  - opencloud
+  - file-sharing
+  - cloud-storage
+  - webdav
+  - collabora
+  - wopi
+maintainers:
+  - name: David Nader
+    email: noreply@sud0.net
+    url: https://github.com/nadd3r
