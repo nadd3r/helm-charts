@@ -2,7 +2,7 @@ apiVersion: v2
 name: opencloud
 description: OpenCloud, a self-hosted file sync and share platform, with optional office, search, antivirus, calendar and preview services.
 type: application
-version: 0.1.0
+version: 0.1.1
 appVersion: "9.3.0"
 kubeVersion: ">=1.29.0-0"
 home: https://opencloud.eu
