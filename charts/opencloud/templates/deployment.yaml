@@ -67,7 +67,7 @@ spec:
           command:
             - sh
             - -c
-            - until wget -q -O /dev/null "$TIKA_URL/version"; do echo "waiting for $TIKA_URL"; sleep 2; done
+            - until wget -q -T 5 -O /dev/null "$TIKA_URL/version"; do echo "waiting for $TIKA_URL"; sleep 2; done
           env:
             - name: TIKA_URL
               value: {{ include "opencloud.componentUrl" (dict "component" "tika" "port" .Values.tika.service.port "context" $) | quote }}

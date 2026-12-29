@@ -2,7 +2,7 @@
 
 <img src="https://raw.githubusercontent.com/opencloud-eu/opencloud-compose/main/config/keycloak/themes/opencloud/login/resources/img/logo.svg" align="right" width="92" alt="OpenCloud logo">
 
-![Version: 0.1.0](https://img.shields.io/badge/Version-0.1.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 9.3.0](https://img.shields.io/badge/AppVersion-9.3.0-informational?style=flat-square)
+![Version: 0.1.1](https://img.shields.io/badge/Version-0.1.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 9.3.0](https://img.shields.io/badge/AppVersion-9.3.0-informational?style=flat-square)
 
 OpenCloud, a self-hosted file sync and share platform, with optional office, search, antivirus, calendar and preview services.
 
@@ -10,7 +10,7 @@ OpenCloud, a self-hosted file sync and share platform, with optional office, sea
 
 > [!NOTE]
 > This chart is not maintained by the upstream project. Report any issues with the chart
-> [here](https://github.com/nadd3r/helm-charts/issues/new?assignees=nadd3r&labels=bug&template=bug_report.yaml&name=opencloud&version=0.1.0).
+> [here](https://github.com/nadd3r/helm-charts/issues/new?assignees=nadd3r&labels=bug&template=bug_report.yaml&name=opencloud&version=0.1.1).
 
 ## Prerequisites
 
@@ -31,7 +31,7 @@ Charts are published as OCI artifacts to the GitHub Container Registry.
 To install the chart with the release name `opencloud`:
 
 ```console
-helm install opencloud oci://ghcr.io/nadd3r/helm-charts/opencloud --version 0.1.0 \
+helm install opencloud oci://ghcr.io/nadd3r/helm-charts/opencloud --version 0.1.1 \
   -f opencloud-values.yaml
 ```
 
@@ -41,7 +41,7 @@ Every release is signed with [Cosign](https://docs.sigstore.dev/cosign/) keyless
 To verify the signature before installing:
 
 ```console
-cosign verify ghcr.io/nadd3r/helm-charts/opencloud:0.1.0 \
+cosign verify ghcr.io/nadd3r/helm-charts/opencloud:0.1.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity https://github.com/nadd3r/helm-charts/.github/workflows/release-charts.yaml@refs/heads/main
 ```
@@ -51,7 +51,7 @@ cosign verify ghcr.io/nadd3r/helm-charts/opencloud:0.1.0 \
 ## Upgrading the Chart
 
 ```console
-helm upgrade opencloud oci://ghcr.io/nadd3r/helm-charts/opencloud --version 0.1.0 -f values.yaml
+helm upgrade opencloud oci://ghcr.io/nadd3r/helm-charts/opencloud --version 0.1.1 -f values.yaml
 ```
 
 While the chart is below `1.0.0`, a minor version bump (`0.x.0`) may rename or move values. Read the notes below
