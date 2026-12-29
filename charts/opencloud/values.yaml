@@ -948,7 +948,7 @@ collabora:
     repository: collabora/code
     # -- Image tag.
     # @section -- Collabora Image
-    tag: "26.04.6.2.1"
+    tag: "26.04.7.1.1"
     # -- Image pull policy.
     # @section -- Collabora Image
     pullPolicy: IfNotPresent
