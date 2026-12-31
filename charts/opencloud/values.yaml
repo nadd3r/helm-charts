@@ -457,7 +457,7 @@ imagor:
     repository: shumc/imagor
     # -- Image tag.
     # @section -- imagor Image
-    tag: "1.10.7"
+    tag: "1.11.1"
     # -- Image pull policy.
     # @section -- imagor Image
     pullPolicy: IfNotPresent
