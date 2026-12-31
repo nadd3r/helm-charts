@@ -1,0 +1,47 @@
+{{- with .Values.metrics.serviceMonitor }}
+  {{- if .enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "immich.fullname" $ }}
+  namespace: {{ default $.Release.Namespace .namespace }}
+  labels:
+    {{- include "immich.labels" $ | nindent 4 }}
+    {{- with .labels }}
+      {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with (include "immich.annotations" (dict "annotations" .annotations "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  namespaceSelector:
+    matchNames:
+      - {{ $.Release.Namespace }}
+  selector:
+    matchLabels:
+      {{- include "immich.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: metrics
+  endpoints:
+    {{- range list "metrics-api" "metrics-ms" }}
+    - port: {{ . }}
+      path: /metrics
+      {{- with $.Values.metrics.serviceMonitor }}
+        {{- with .interval }}
+      interval: {{ . }}
+        {{- end }}
+        {{- with .scrapeTimeout }}
+      scrapeTimeout: {{ . }}
+        {{- end }}
+        {{- with .relabelings }}
+      relabelings:
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- with .metricRelabelings }}
+      metricRelabelings:
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+  {{- end }}
+{{- end }}

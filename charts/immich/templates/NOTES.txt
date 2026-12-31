@@ -1,0 +1,35 @@
+{{- $serverService := include "immich.componentName" (dict "component" "server" "context" $) }}
+Immich is running in namespace {{ .Release.Namespace }}.
+
+Access it at:
+{{- if .Values.httpRoute.enabled }}
+{{- range .Values.httpRoute.hostnames }}
+  https://{{ tpl . $ }}
+{{- end }}
+{{- else if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ tpl .host $ }}
+{{- end }}
+{{- else }}
+
+  kubectl -n {{ .Release.Namespace }} port-forward service/{{ $serverService }} 2283:{{ .Values.server.service.port }}
+
+and open http://localhost:2283.
+{{- end }}
+
+The first user to sign up becomes the administrator. Create it right away.
+{{- $mlUrls := fromYamlArray (include "immich.machineLearningUrls" .) }}
+{{- if not $mlUrls }}
+
+Machine learning is turned off: machineLearning.enabled is false and no machineLearning.externalUrls are set.
+Smart search, facial recognition and OCR are not available.
+{{- end }}
+{{- if not .Values.persistence.library.enabled }}
+
+WARNING: persistence.library.enabled is false. Uploaded photos and videos are lost when the server pod is
+replaced.
+{{- end }}
+{{- if .Values.immich.database.skipMigrations }}
+
+WARNING: immich.database.skipMigrations is true. Run the database migrations yourself before every upgrade.
+{{- end }}

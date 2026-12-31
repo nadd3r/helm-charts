@@ -1,0 +1,95 @@
+suite: networking
+templates:
+  - templates/service.yaml
+  - templates/service-machine-learning.yaml
+  - templates/ingress.yaml
+  - templates/httproute.yaml
+release:
+  name: test
+values:
+  - values/base.yaml
+tests:
+  - it: exposes the server Service on port 2283
+    template: templates/service.yaml
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports[0]
+          value:
+            name: http
+            port: 2283
+            targetPort: http
+            protocol: TCP
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: server
+
+  - it: exposes the machine learning Service inside the cluster
+    template: templates/service-machine-learning.yaml
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports[0].port
+          value: 3003
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: machine-learning
+
+  - it: renders no machine learning Service when disabled
+    template: templates/service-machine-learning.yaml
+    set:
+      machineLearning.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no Ingress or HTTPRoute by default
+    templates:
+      - templates/ingress.yaml
+      - templates/httproute.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: routes the Ingress to the server Service
+    template: templates/ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.className: nginx
+      ingress.tls:
+        - secretName: immich-tls
+          hosts:
+            - immich.example.com
+    asserts:
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service
+          value:
+            name: test-immich-server
+            port:
+              name: http
+      - equal:
+          path: spec.tls[0].secretName
+          value: immich-tls
+
+  - it: routes the HTTPRoute to the server Service
+    template: templates/httproute.yaml
+    set:
+      httpRoute.enabled: true
+      server.service.port: 8080
+    asserts:
+      - equal:
+          path: spec.rules[0].backendRefs[0]
+          value:
+            name: test-immich-server
+            port: 8080
+      - equal:
+          path: spec.hostnames
+          value:
+            - immich.example.com

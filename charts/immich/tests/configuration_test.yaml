@@ -1,0 +1,187 @@
+suite: configuration
+templates:
+  - templates/configmap.yaml
+  - templates/configmap-config.yaml
+  - templates/secret.yaml
+release:
+  name: test
+values:
+  - values/base.yaml
+tests:
+  - it: sets the database and Redis settings
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data
+          value:
+            IMMICH_CONFIG_MACHINE_LEARNING_URLS: http://test-immich-machine-learning:3003
+            DB_HOSTNAME: postgres
+            DB_PORT: "5432"
+            DB_DATABASE_NAME: immich
+            DB_USERNAME: immich
+            REDIS_HOSTNAME: redis
+            REDIS_PORT: "6379"
+            REDIS_DBINDEX: "0"
+
+  - it: stores the passwords in the Secret
+    template: templates/secret.yaml
+    set:
+      immich.redis.password: redis-password
+    asserts:
+      - equal:
+          path: data
+          value:
+            DB_PASSWORD: ZGItcGFzc3dvcmQ=
+            REDIS_PASSWORD: cmVkaXMtcGFzc3dvcmQ=
+
+  - it: renders no Secret when every credential comes from an existing Secret
+    template: templates/secret.yaml
+    set:
+      immich.database.password: ""
+      immich.database.existingSecret.name: immich-db
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: uses the database URL instead of the separate settings
+    templates:
+      - templates/configmap.yaml
+      - templates/secret.yaml
+    set:
+      immich.database.uri: postgresql://immich:pw@db:5432/immich
+      immich.database.host: ""
+      immich.database.sslMode: require
+    asserts:
+      - notExists:
+          path: data.DB_HOSTNAME
+      - notExists:
+          path: data.DB_SSL_MODE
+      - equal:
+          path: data.DB_URL
+          value: cG9zdGdyZXNxbDovL2ltbWljaDpwd0BkYjo1NDMyL2ltbWljaA==
+        template: templates/secret.yaml
+
+  - it: converts a redis:// URL to Immich's ioredis:// format
+    template: templates/secret.yaml
+    set:
+      immich.redis.uri: rediss://default:secret@valkey.cache:6380/2
+    asserts:
+      - equal:
+          path: data.REDIS_URL
+          # ioredis://{"db":2,"host":"valkey.cache","password":"secret","port":6380,"tls":{},"username":"default"}
+          decodeBase64: true
+          value: ioredis://eyJkYiI6MiwiaG9zdCI6InZhbGtleS5jYWNoZSIsInBhc3N3b3JkIjoic2VjcmV0IiwicG9ydCI6NjM4MCwidGxzIjp7fSwidXNlcm5hbWUiOiJkZWZhdWx0In0=
+
+  - it: defaults the Redis port and omits empty credentials
+    template: templates/secret.yaml
+    set:
+      immich.redis.uri: redis://valkey
+    asserts:
+      - equal:
+          path: data.REDIS_URL
+          # ioredis://{"host":"valkey","port":6379}
+          decodeBase64: true
+          value: ioredis://eyJob3N0IjoidmFsa2V5IiwicG9ydCI6NjM3OX0=
+
+  - it: passes an ioredis:// URL through
+    template: templates/secret.yaml
+    set:
+      immich.redis.uri: ioredis://eyJob3N0IjoidmFsa2V5In0=
+    asserts:
+      - equal:
+          path: data.REDIS_URL
+          decodeBase64: true
+          value: ioredis://eyJob3N0IjoidmFsa2V5In0=
+
+  - it: does not set the separate Redis settings with a URL
+    template: templates/configmap.yaml
+    set:
+      immich.redis.uri: redis://valkey
+    asserts:
+      - notExists:
+          path: data.REDIS_HOSTNAME
+      - notExists:
+          path: data.REDIS_PORT
+
+  - it: sets the time zone, vector extension and migrations
+    template: templates/configmap.yaml
+    set:
+      immich.timezone: America/New_York
+      immich.database.vectorExtension: vectorchord
+      immich.database.skipMigrations: true
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            TZ: America/New_York
+            DB_VECTOR_EXTENSION: vectorchord
+            DB_SKIP_MIGRATIONS: "true"
+
+  - it: lists external machine learning URLs before the in-cluster one
+    template: templates/configmap.yaml
+    set:
+      machineLearning.externalUrls:
+        - http://gpu:3003
+    asserts:
+      - equal:
+          path: data.IMMICH_CONFIG_MACHINE_LEARNING_URLS
+          value: http://gpu:3003,http://test-immich-machine-learning:3003
+
+  - it: uses only external machine learning URLs when the in-cluster server is disabled
+    template: templates/configmap.yaml
+    set:
+      machineLearning.enabled: false
+      machineLearning.externalUrls:
+        - http://gpu:3003
+    asserts:
+      - equal:
+          path: data.IMMICH_CONFIG_MACHINE_LEARNING_URLS
+          value: http://gpu:3003
+      - notExists:
+          path: data.IMMICH_CONFIG_MACHINE_LEARNING_ENABLED
+
+  - it: turns machine learning off without any URL
+    template: templates/configmap.yaml
+    set:
+      machineLearning.enabled: false
+    asserts:
+      - equal:
+          path: data.IMMICH_CONFIG_MACHINE_LEARNING_ENABLED
+          value: "false"
+      - notExists:
+          path: data.IMMICH_CONFIG_MACHINE_LEARNING_URLS
+
+  - it: writes the inline settings as JSON
+    template: templates/configmap-config.yaml
+    set:
+      immich.config.settings:
+        ffmpeg:
+          crf: 23
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-immich-config
+      - equal:
+          path: data["immich-config.json"]
+          value: |
+            {
+              "ffmpeg": {
+                "crf": 23
+              }
+            }
+
+  - it: points IMMICH_CONFIG_FILE at the mounted file
+    template: templates/configmap.yaml
+    set:
+      immich.config.existingConfigMap.name: immich-config
+      immich.config.existingConfigMap.key: settings.yaml
+    asserts:
+      - equal:
+          path: data.IMMICH_CONFIG_FILE
+          value: /config/settings.yaml
+
+  - it: renders no config ConfigMap without inline settings
+    template: templates/configmap-config.yaml
+    asserts:
+      - hasDocuments:
+          count: 0

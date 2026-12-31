@@ -1,0 +1,7 @@
+immich:
+  database:
+    host: postgres
+    username: immich
+    password: password
+  redis:
+    host: redis

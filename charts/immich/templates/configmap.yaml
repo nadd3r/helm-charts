@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "immich.fullname" . }}-env
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "immich.labels" . | nindent 4 }}
+  {{- with (include "immich.annotations" (dict "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+data:
+  {{- range (fromYamlArray (include "immich.env" .)) }}
+    {{- if and .value (not .sensitive) (not .secretName) }}
+  {{ .name }}: {{ .value | quote }}
+    {{- end }}
+  {{- end }}

@@ -1,0 +1,178 @@
+suite: validation
+templates:
+  - templates/validate-features.yaml
+values:
+  - values/base.yaml
+tests:
+  - it: passes with valid values
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires a database
+    set:
+      immich.database.host: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "No database is set"
+
+  - it: requires a database user
+    set:
+      immich.database.username: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "immich.database.username is required"
+
+  - it: requires a database password
+    set:
+      immich.database.password: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "immich.database.password is required"
+
+  - it: accepts the separate database settings from an existing Secret
+    set:
+      immich.database.host: ""
+      immich.database.username: ""
+      immich.database.password: ""
+      immich.database.existingSecret.name: immich-db-app
+      immich.database.existingSecret.hostKey: host
+      immich.database.existingSecret.usernameKey: username
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: accepts only a database URL
+    set:
+      immich.database.host: ""
+      immich.database.username: ""
+      immich.database.password: ""
+      immich.database.uri: postgresql://immich:pw@db/immich
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: accepts only a database URL from an existing Secret
+    set:
+      immich.database.host: ""
+      immich.database.username: ""
+      immich.database.password: ""
+      immich.database.existingSecret.name: immich-db-app
+      immich.database.existingSecret.uriKey: uri
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects two database URLs
+    set:
+      immich.database.uri: postgresql://immich:pw@db/immich
+      immich.database.existingSecret.name: immich-db-app
+      immich.database.existingSecret.uriKey: uri
+    asserts:
+      - failedTemplate:
+          errorPattern: "Set only one of immich.database.uri"
+
+  - it: requires a Postgres URL
+    set:
+      immich.database.uri: mysql://immich@db/immich
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be a Postgres connection URL"
+
+  - it: rejects an unknown TLS mode
+    set:
+      immich.database.sslMode: always
+    asserts:
+      - failedTemplate:
+          errorPattern: "immich.database.sslMode must be one of"
+
+  - it: rejects an unknown vector extension
+    set:
+      immich.database.vectorExtension: pgvecto.rs
+    asserts:
+      - failedTemplate:
+          errorPattern: "vectorExtension must be vectorchord or pgvector"
+
+  - it: requires Redis
+    set:
+      immich.redis.host: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "No Redis is set"
+
+  - it: accepts only a Redis URL
+    set:
+      immich.redis.host: ""
+      immich.redis.uri: redis://valkey:6379
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects an unknown Redis URL scheme
+    set:
+      immich.redis.uri: http://valkey:6379
+    asserts:
+      - failedTemplate:
+          errorPattern: "immich.redis.uri must start with"
+
+  - it: rejects a Redis URL path that is not a database index
+    set:
+      immich.redis.uri: redis://valkey:6379/cache
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be the database index"
+
+  - it: rejects two Redis URLs
+    set:
+      immich.redis.uri: redis://valkey
+      immich.redis.existingSecret.name: immich-redis
+      immich.redis.existingSecret.uriKey: url
+    asserts:
+      - failedTemplate:
+          errorPattern: "Set only one of immich.redis.uri"
+
+  - it: rejects more than one config file source
+    set:
+      immich.config.settings:
+        ffmpeg:
+          crf: 23
+      immich.config.existingConfigMap.name: immich-config
+    asserts:
+      - failedTemplate:
+          errorPattern: "Set only one of immich.config.settings"
+
+  - it: rejects machine learning URLs in the config file
+    set:
+      immich.config.settings:
+        machineLearning:
+          urls:
+            - http://ml:3003
+    asserts:
+      - failedTemplate:
+          errorPattern: "are set by the chart"
+
+  - it: rejects a config file key without a known extension
+    set:
+      immich.config.existingSecret.name: immich-config
+      immich.config.existingSecret.key: config.txt
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be a file name ending in .json, .yaml or .yml"
+
+  - it: rejects an unknown hardware acceleration variant
+    set:
+      machineLearning.image.variant: tpu
+    asserts:
+      - failedTemplate:
+          errorPattern: "machineLearning.image.variant must be one of"
+
+  - it: requires http URLs for external machine learning servers
+    set:
+      machineLearning.externalUrls:
+        - gpu:3003
+    asserts:
+      - failedTemplate:
+          errorPattern: "machineLearning.externalUrls must be http"
+
+  - it: requires a parentRef for the HTTPRoute
+    set:
+      httpRoute.enabled: true
+      httpRoute.parentRefs: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "requires at least one entry in httpRoute.parentRefs"

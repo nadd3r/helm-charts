@@ -1,0 +1,328 @@
+{{- define "repo.installArgs" }} \
+  --set immich.database.host=<postgres-host> \
+  --set immich.database.username=<user> \
+  --set immich.database.password=<password> \
+  --set immich.redis.host=<redis-host>
+{{- end -}}
+
+# Immich
+
+<img src="https://raw.githubusercontent.com/immich-app/immich/main/design/immich-logo.svg" align="right" width="92" alt="Immich logo">
+
+{{ template "repo.intro" . }}
+
+{{ template "repo.upstreamNotice" . }}
+
+{{ template "repo.prerequisites" . }}
+- A PostgreSQL database with the [VectorChord](https://github.com/tensorchord/VectorChord) extension (0.4 or
+  later), e.g. the `ghcr.io/immich-app/postgres` image or a [CloudNativePG](https://cloudnative-pg.io) cluster with
+  the `ghcr.io/tensorchord/cloudnative-vectorchord` image. The chart does not deploy one and does not check it
+- Redis or a Redis-compatible server such as Valkey or Dragonfly. The chart does not deploy one
+- A PersistentVolume provisioner for the library, or an existing PVC
+- The Gateway API CRDs and a Gateway controller, if `httpRoute.enabled` is true
+
+{{ template "repo.install" . }}
+
+{{ template "repo.upgrade" . }}
+
+The server applies the database migrations of the new version when it starts, and its startup probe allows up to
+10 minutes for them. Back up the database before upgrading, and read the
+[Immich release notes](https://github.com/immich-app/immich/releases) first: Immich releases often change the
+database or VectorChord requirements.
+
+{{ template "repo.uninstall" . }}
+
+The library PVC is kept (`persistence.library.keep`), so your photos survive an uninstall; delete it yourself when
+you no longer need it. The cache PVCs are deleted. The database and Redis are outside the chart and are not
+touched.
+
+{{ template "repo.configuration" . }}
+
+### Architecture
+
+The chart runs Immich as two Deployments:
+
+| Component          | Image                                        | Port | Exposed                                    |
+| ------------------ | -------------------------------------------- | ---- | ------------------------------------------ |
+| `server`           | `ghcr.io/immich-app/immich-server`           | 2283 | Yes, through `ingress` or `httpRoute`      |
+| `machine-learning` | `ghcr.io/immich-app/immich-machine-learning` | 3003 | No, the Service is internal to the cluster |
+
+The server serves the web UI and the API and runs the background jobs. Both containers run as UID and GID 1000 with
+a read-only root filesystem, like the upstream rootless Compose file.
+
+The server receives its settings from the `immich` values: settings in a ConfigMap, credentials in a Secret, and
+values from existing Secrets as `secretKeyRef` environment variables. Any other
+[environment variable](https://docs.immich.app/install/environment-variables) can be set with `server.extraEnv`.
+
+### Database
+
+Immich needs PostgreSQL with VectorChord. Connect with a URL (`immich.database.uri`) or with the separate settings
+(`host`, `port`, `name`, `username`, `password`). Every setting can be read from an existing Secret by naming its
+key. For example, with a [CloudNativePG](https://cloudnative-pg.io) cluster named `immich-db`:
+
+```yaml
+immich:
+  database:
+    existingSecret:
+      name: immich-db-app
+      uriKey: uri
+```
+
+Or with the separate settings from the same Secret:
+
+```yaml
+immich:
+  database:
+    existingSecret:
+      name: immich-db-app
+      hostKey: host
+      portKey: port
+      nameKey: dbname
+      usernameKey: username
+      passwordKey: password
+```
+
+Immich expects a superuser, so that it can create and update the VectorChord extension. To run it as a regular
+database owner instead, as CloudNativePG does, load VectorChord and create the extensions when the database is
+created:
+
+```yaml
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: immich-db
+spec:
+  instances: 1
+  imageName: ghcr.io/tensorchord/cloudnative-vectorchord:18.6-1.1.1
+  postgresql:
+    shared_preload_libraries:
+      - vchord.so
+  bootstrap:
+    initdb:
+      database: immich
+      owner: immich
+      postInitApplicationSQL:
+        - CREATE EXTENSION IF NOT EXISTS vchord CASCADE;
+        - CREATE EXTENSION IF NOT EXISTS earthdistance CASCADE;
+  storage:
+    size: 10Gi
+```
+
+Without a superuser, VectorChord upgrades must be applied by hand (`ALTER EXTENSION vchord UPDATE;`), and Postgres
+logs harmless `permission denied to vacuum` warnings for the system tables. See
+[Immich's guide to standalone Postgres](https://docs.immich.app/administration/postgres-standalone).
+
+### Redis
+
+Connect with the separate settings, optionally reading the password from an existing Secret:
+
+```yaml
+immich:
+  redis:
+    host: valkey.cache.svc
+    existingSecret:
+      name: valkey-auth
+      passwordKey: password
+```
+
+Or with a URL. Immich only accepts its own `ioredis://` format (base64-encoded JSON ioredis options), so the chart
+converts an inline `redis://` or `rediss://` URL for you:
+
+```yaml
+immich:
+  redis:
+    uri: redis://default:password@valkey.cache.svc:6379/0
+```
+
+A URL read from an existing Secret (`existingSecret.uriKey`) is passed to Immich as is, so it must already be in
+the `ioredis://` format, e.g. for Redis Sentinel:
+
+```console
+echo "ioredis://$(echo -n '{"sentinels":[{"host":"sentinel","port":26379}],"name":"mymaster"}' | base64 -w0)"
+```
+
+### Machine Learning
+
+The machine learning server is deployed by default, and the server is pointed at it. Immich tries the URLs in
+`machineLearning.externalUrls` first, in order, and the in-cluster server last. For example, to use a GPU machine
+outside the cluster and fall back to the CPU pod when it is off:
+
+```yaml
+machineLearning:
+  externalUrls:
+    - http://gpu-desktop.lan:3003
+```
+
+Set `machineLearning.enabled: false` to remove the in-cluster server. Without any URL, machine learning is turned
+off in Immich: smart search, facial recognition and OCR are not available.
+
+The chart sets the URLs with `IMMICH_CONFIG_MACHINE_LEARNING_URLS`, so they are read-only in the administration UI
+and cannot be set in the config file.
+
+Models are downloaded to `/cache` on first use. Enable `machineLearning.persistence` to keep them when the pod is
+replaced.
+
+### Hardware Acceleration
+
+`machineLearning.image.variant` selects an image built for a GPU or NPU (`cuda`, `rocm`, `openvino`, `armnn` or
+`rknn`). The chart only changes the image: giving the pod access to the device is up to you, and depends on your
+cluster. For example, with the NVIDIA GPU Operator:
+
+```yaml
+machineLearning:
+  image:
+    variant: cuda
+  runtimeClassName: nvidia
+  resources:
+    limits:
+      nvidia.com/gpu: 1
+```
+
+Or for an Intel GPU with OpenVINO, through `/dev/dri` and the group that owns it on the node:
+
+```yaml
+machineLearning:
+  image:
+    variant: openvino
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    supplementalGroups:
+      - 44 # video, or render, depending on the node
+  extraVolumes:
+    - name: dri
+      hostPath:
+        path: /dev/dri
+  extraVolumeMounts:
+    - name: dri
+      mountPath: /dev/dri
+```
+
+A device plugin such as the Intel or AMD GPU plugin, requested in `resources`, avoids the `hostPath`. See
+[Immich's hardware acceleration guide](https://docs.immich.app/features/ml-hardware-acceleration) for each
+variant. The `server` values accept the same settings for hardware video transcoding.
+
+### Config File
+
+Settings can be changed in the administration UI and are stored in the database. To manage them as code instead,
+and reuse the same settings in every deployment, put them in `immich.config.settings`. The chart writes them as
+JSON to a ConfigMap and mounts it as Immich's [config file](https://docs.immich.app/install/config-file):
+
+```yaml
+immich:
+  config:
+    settings:
+      ffmpeg:
+        crf: 23
+        transcode: required
+      newVersionCheck:
+        enabled: false
+      storageTemplate:
+        enabled: true
+        template: "{{`{{y}}/{{y}}-{{MM}}-{{dd}}/{{filename}}`}}"
+```
+
+Only the settings in the file are applied and locked in the UI; every other setting can still be changed there.
+An invalid setting stops the server from starting. The pod restarts when `settings` change.
+
+To use a config file you already have, e.g. exported from the UI, read it from an existing ConfigMap or Secret. The
+key's extension (`.json`, `.yaml` or `.yml`) says how Immich reads it:
+
+```yaml
+immich:
+  config:
+    existingSecret:
+      name: immich-config
+      key: immich-config.yaml
+```
+
+A Secret suits settings with credentials such as OAuth or SMTP. Alternatively, keep the file in a ConfigMap and set
+a single setting from a Secret with an `IMMICH_CONFIG_*` environment variable, which takes precedence over the
+file:
+
+```yaml
+server:
+  extraEnv:
+    - name: IMMICH_CONFIG_OAUTH_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: immich-oauth
+          key: client-secret
+```
+
+### Storage
+
+The library PVC (`persistence.library`) is mounted at `/data` and holds the uploaded originals, thumbnails,
+encoded videos, profile pictures and database backups. Use `existingClaim` to bring your own volume. More than one
+server replica needs a `ReadWriteMany` volume.
+
+The server cache (`/cache`) and the machine learning model cache use an emptyDir by default; enable
+`persistence.cache` and `machineLearning.persistence` to keep them.
+
+To add an [external library](https://docs.immich.app/features/libraries) of photos that Immich reads but does not
+manage, mount it into the server and add its path in the UI:
+
+```yaml
+server:
+  extraVolumes:
+    - name: nas-photos
+      persistentVolumeClaim:
+        claimName: nas-photos
+  extraVolumeMounts:
+    - name: nas-photos
+      mountPath: /mnt/photos
+      readOnly: true
+```
+
+The containers run as UID 1000, so the files must be readable by that user or by GID 1000.
+
+### Exposing Immich
+
+Expose the server Service with an Ingress (`ingress.enabled`) or a Gateway API HTTPRoute (`httpRoute.enabled`).
+Uploads can be several gigabytes: raise the request body size limit and timeouts of your proxy.
+
+```yaml
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+  hosts:
+    - host: immich.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: immich-tls
+      hosts:
+        - immich.example.com
+```
+
+The first user to sign up becomes the administrator, so create it right after installing.
+
+### Metrics
+
+Enable `metrics.serviceMonitor` to scrape Immich with the Prometheus Operator. It turns on Immich's metrics and
+creates a Service and a ServiceMonitor for both metrics ports: 8081 for the API and 8082 for the background jobs.
+The machine learning server has no metrics.
+
+```yaml
+metrics:
+  serviceMonitor:
+    enabled: true
+    labels:
+      release: prometheus
+```
+
+## Limitations
+
+- The chart does not deploy PostgreSQL or Redis, and does not check that Postgres has VectorChord.
+- A Redis URL from an existing Secret must already be in Immich's `ioredis://` format; only inline `redis://` URLs
+  are converted. The password in an inline URL is not URL-decoded.
+- The server does not run separate API and microservices workers.
+
+{{ template "repo.reference" . }}

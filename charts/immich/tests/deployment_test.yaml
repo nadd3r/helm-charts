@@ -1,0 +1,294 @@
+suite: deployments
+templates:
+  - templates/deployment.yaml
+  - templates/deployment-machine-learning.yaml
+  - templates/configmap.yaml
+  - templates/configmap-config.yaml
+  - templates/secret.yaml
+release:
+  name: test
+values:
+  - values/base.yaml
+tests:
+  - it: defaults the image tags to the chart appVersion
+    templates:
+      - templates/deployment.yaml
+      - templates/deployment-machine-learning.yaml
+    chart:
+      appVersion: v1.2.3
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/immich-app/immich-(server|machine-learning):v1\.2\.3$
+
+  - it: appends the hardware acceleration variant to the machine learning tag
+    template: templates/deployment-machine-learning.yaml
+    set:
+      machineLearning.image.tag: v4.0.0
+      machineLearning.image.variant: cuda
+      machineLearning.runtimeClassName: nvidia
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/immich-app/immich-machine-learning:v4.0.0-cuda
+      - equal:
+          path: spec.template.spec.runtimeClassName
+          value: nvidia
+
+  - it: does not deploy machine learning when disabled
+    template: templates/deployment-machine-learning.yaml
+    set:
+      machineLearning.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: uses Recreate and the expected ports
+    templates:
+      - templates/deployment.yaml
+      - templates/deployment-machine-learning.yaml
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 2283
+        template: templates/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 3003
+        template: templates/deployment-machine-learning.yaml
+
+  - it: runs as non-root with a read-only root filesystem
+    templates:
+      - templates/deployment.yaml
+      - templates/deployment-machine-learning.yaml
+    asserts:
+      - isSubset:
+          path: spec.template.spec.securityContext
+          content:
+            runAsNonRoot: true
+            runAsUser: 1000
+            fsGroupChangePolicy: OnRootMismatch
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+
+  - it: overrides the pod security context per component
+    template: templates/deployment-machine-learning.yaml
+    set:
+      machineLearning.podSecurityContext:
+        runAsUser: 2000
+        supplementalGroups: [44]
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsUser: 2000
+            supplementalGroups: [44]
+
+  - it: mounts the library, cache and tmp volumes on the server
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: library
+              mountPath: /data
+            - name: cache
+              mountPath: /cache
+            - name: tmp
+              mountPath: /tmp
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: library
+            persistentVolumeClaim:
+              claimName: test-immich-library
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: cache
+            emptyDir: {}
+
+  - it: uses existing claims
+    templates:
+      - templates/deployment.yaml
+      - templates/deployment-machine-learning.yaml
+    set:
+      persistence.library.existingClaim: photos
+      persistence.cache.enabled: true
+      persistence.cache.existingClaim: server-cache
+      machineLearning.persistence.enabled: true
+      machineLearning.persistence.existingClaim: model-cache
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: library
+            persistentVolumeClaim:
+              claimName: photos
+        template: templates/deployment.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: cache
+            persistentVolumeClaim:
+              claimName: server-cache
+        template: templates/deployment.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: cache
+            persistentVolumeClaim:
+              claimName: model-cache
+        template: templates/deployment-machine-learning.yaml
+
+  - it: loads the env ConfigMap and the Secret into the server
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - configMapRef:
+                name: test-immich-env
+            - secretRef:
+                name: test-immich-secrets
+      - exists:
+          path: spec.template.metadata.annotations["checksum/secret"]
+      - notExists:
+          path: spec.template.spec.containers[0].env
+
+  - it: reads values from existing Secrets with secretKeyRef
+    template: templates/deployment.yaml
+    set:
+      immich.database.password: ""
+      immich.database.existingSecret.name: immich-db
+      immich.database.existingSecret.usernameKey: username
+      immich.database.username: ""
+      immich.redis.existingSecret.name: immich-redis
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: immich-db
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: immich-db
+                  key: password
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: immich-redis
+                  key: password
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - configMapRef:
+                name: test-immich-env
+
+  - it: puts extraEnv after the chart variables
+    template: templates/deployment.yaml
+    set:
+      immich.database.existingSecret.name: immich-db
+      immich.database.password: ""
+      server.extraEnv:
+        - name: IMMICH_LOG_LEVEL
+          value: debug
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[1]
+          value:
+            name: IMMICH_LOG_LEVEL
+            value: debug
+
+  - it: mounts an inline config file
+    template: templates/deployment.yaml
+    set:
+      immich.config.settings:
+        ffmpeg:
+          crf: 23
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: config
+            mountPath: /config
+            readOnly: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: config
+            configMap:
+              name: test-immich-config
+              items:
+                - key: immich-config.json
+                  path: immich-config.json
+      - exists:
+          path: spec.template.metadata.annotations["checksum/config"]
+
+  - it: mounts a config file from an existing Secret
+    template: templates/deployment.yaml
+    set:
+      immich.config.existingSecret.name: immich-config
+      immich.config.existingSecret.key: config.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: config
+            secret:
+              secretName: immich-config
+              items:
+                - key: config.yaml
+                  path: config.yaml
+      - notExists:
+          path: spec.template.metadata.annotations["checksum/config"]
+
+  - it: sets the machine learning cache and time zone
+    template: templates/deployment-machine-learning.yaml
+    set:
+      immich.timezone: Europe/Berlin
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TZ
+            value: Europe/Berlin
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MACHINE_LEARNING_CACHE_FOLDER
+            value: /cache
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: cache
+            emptyDir: {}
+
+  - it: uses component scheduling over the top-level values
+    templates:
+      - templates/deployment.yaml
+      - templates/deployment-machine-learning.yaml
+    set:
+      nodeSelector:
+        disk: any
+      machineLearning.nodeSelector:
+        gpu: "true"
+    asserts:
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            disk: any
+        template: templates/deployment.yaml
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            gpu: "true"
+        template: templates/deployment-machine-learning.yaml

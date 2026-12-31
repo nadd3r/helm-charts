@@ -1,0 +1,190 @@
+{{- $server := .Values.server }}
+{{- $component := dict "component" "server" "context" $ }}
+{{- $fullname := include "immich.fullname" . }}
+{{- $configFile := include "immich.configFile" . | fromYaml }}
+{{- $metrics := include "immich.metricsEnabled" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "immich.componentName" $component }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "immich.componentLabels" $component | nindent 4 }}
+  {{- with (include "immich.annotations" (dict "annotations" $server.deploymentAnnotations "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  replicas: {{ $server.replicaCount }}
+  {{- with $server.strategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "immich.componentSelectorLabels" $component | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/env: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- if (include "immich.secretNeeded" .) }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- end }}
+        {{- if .Values.immich.config.settings }}
+        checksum/config: {{ include (print $.Template.BasePath "/configmap-config.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with $server.podAnnotations }}
+          {{- tpl (toYaml .) $ | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "immich.componentLabels" $component | nindent 8 }}
+        {{- with $server.podLabels }}
+          {{- tpl (toYaml .) $ | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "immich.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with $server.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with $server.runtimeClassName }}
+      runtimeClassName: {{ . }}
+      {{- end }}
+      {{- with ($server.podSecurityContext | default .Values.podSecurityContext) }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $server.dnsPolicy }}
+      dnsPolicy: {{ tpl . $ }}
+      {{- end }}
+      {{- with $server.dnsConfig }}
+      dnsConfig:
+        {{- tpl (toYaml .) $ | nindent 8 }}
+      {{- end }}
+      {{- with $server.initContainers }}
+      initContainers:
+        {{- tpl (toYaml .) $ | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: server
+          image: {{ include "immich.image" (dict "image" $server.image "context" $) }}
+          imagePullPolicy: {{ $server.image.pullPolicy }}
+          {{- $secretEnv := list }}
+          {{- range (fromYamlArray (include "immich.env" .)) }}
+            {{- if .secretName }}
+              {{- $secretEnv = append $secretEnv (dict "name" .name "valueFrom" (dict "secretKeyRef" (dict "name" .secretName "key" .secretKey))) }}
+            {{- end }}
+          {{- end }}
+          {{- if or $secretEnv $server.extraEnv }}
+          env:
+            {{- with $secretEnv }}
+              {{- toYaml . | nindent 12 }}
+            {{- end }}
+            {{- with $server.extraEnv }}
+              {{- tpl (toYaml .) $ | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          envFrom:
+            - configMapRef:
+                name: {{ $fullname }}-env
+            {{- if (include "immich.secretNeeded" .) }}
+            - secretRef:
+                name: {{ $fullname }}-secrets
+            {{- end }}
+            {{- with $server.extraEnvFrom }}
+              {{- tpl (toYaml .) $ | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 2283
+              protocol: TCP
+            {{- if $metrics }}
+            - name: metrics-api
+              containerPort: 8081
+              protocol: TCP
+            - name: metrics-ms
+              containerPort: 8082
+              protocol: TCP
+            {{- end }}
+          {{- with $server.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $server.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $server.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $server.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $server.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: library
+              mountPath: /data
+            - name: cache
+              mountPath: /cache
+            - name: tmp
+              mountPath: /tmp
+            {{- if $configFile }}
+            - name: config
+              mountPath: /config
+              readOnly: true
+            {{- end }}
+            {{- with $server.extraVolumeMounts }}
+              {{- tpl (toYaml .) $ | nindent 12 }}
+            {{- end }}
+      volumes:
+        {{- include "immich.volume" (dict
+          "volume" "library"
+          "persistence" .Values.persistence.library
+          "claimName" (include "immich.claimName" (dict "persistence" .Values.persistence.library "name" (printf "%s-library" $fullname)))) | nindent 8 }}
+        {{- include "immich.volume" (dict
+          "volume" "cache"
+          "persistence" .Values.persistence.cache
+          "claimName" (include "immich.claimName" (dict "persistence" .Values.persistence.cache "name" (printf "%s-cache" $fullname)))) | nindent 8 }}
+        - name: tmp
+          emptyDir: {}
+        {{- with $configFile }}
+        - name: config
+          {{- if eq .kind "Secret" }}
+          secret:
+            secretName: {{ .name }}
+          {{- else }}
+          configMap:
+            name: {{ .name }}
+          {{- end }}
+            items:
+              - key: {{ .key }}
+                path: {{ .key }}
+        {{- end }}
+        {{- with $server.extraVolumes }}
+          {{- tpl (toYaml .) $ | nindent 8 }}
+        {{- end }}
+      {{- with ($server.nodeSelector | default .Values.nodeSelector) }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with ($server.affinity | default .Values.affinity) }}
+      affinity:
+        {{- tpl (toYaml .) $ | nindent 8 }}
+      {{- end }}
+      {{- with ($server.tolerations | default .Values.tolerations) }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with ($server.topologySpreadConstraints | default .Values.topologySpreadConstraints) }}
+      topologySpreadConstraints:
+        {{- tpl (toYaml .) $ | nindent 8 }}
+      {{- end }}

@@ -1,0 +1,678 @@
+# Default values for immich.
+# Every value is documented in the chart README, grouped by section.
+
+# -- Override the chart name.
+# @section -- Common
+nameOverride: ""
+# -- Override the fully qualified app name.
+# @section -- Common
+fullnameOverride: ""
+# -- Labels added to every resource (templated).
+# @section -- Common
+commonLabels: {}
+# -- Annotations added to every resource (templated).
+# @section -- Common
+commonAnnotations: {}
+# -- Extra Kubernetes manifests to deploy alongside the chart (templated).
+# @section -- Common
+extraObjects: []
+#  - apiVersion: v1
+#    kind: ConfigMap
+#    metadata:
+#      name: example
+#    data:
+#      key: value
+
+# -- Secrets for pulling images from a private registry, e.g. `[{name: regcred}]`. Used by both Deployments.
+# @section -- Image
+imagePullSecrets: []
+
+serviceAccount:
+  # -- Create a ServiceAccount, used by both Deployments.
+  # @section -- Service Account
+  create: false
+  # -- Automatically mount the ServiceAccount's API credentials.
+  # @section -- Service Account
+  automount: false
+  # -- Annotations added to the ServiceAccount (templated).
+  # @section -- Service Account
+  annotations: {}
+  # -- ServiceAccount name. Generated from the fullname template when empty and `create` is true.
+  # @section -- Service Account
+  name: ""
+
+# -- Pod security context, used by both Deployments unless `server.podSecurityContext` or
+# `machineLearning.podSecurityContext` is set. The Immich images run as root by default; like the upstream rootless
+# Compose file, the chart runs them as UID and GID 1000. `fsGroupChangePolicy: OnRootMismatch` avoids changing the
+# owner of every file in the library on each start.
+# @section -- Pod
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Node labels for pod assignment. Used by both Deployments unless `server.nodeSelector` or
+# `machineLearning.nodeSelector` is set.
+# @section -- Scheduling
+nodeSelector: {}
+# -- Tolerations for pod assignment. Used by both Deployments unless `server.tolerations` or
+# `machineLearning.tolerations` is set.
+# @section -- Scheduling
+tolerations: []
+# -- Affinity rules for pod assignment (templated). Used by both Deployments unless `server.affinity` or
+# `machineLearning.affinity` is set.
+# @section -- Scheduling
+affinity: {}
+# -- Topology spread constraints for the pods (templated). Used by both Deployments unless
+# `server.topologySpreadConstraints` or `machineLearning.topologySpreadConstraints` is set.
+# @section -- Scheduling
+topologySpreadConstraints: []
+
+# The Immich server (ghcr.io/immich-app/immich-server). It serves the web UI and the API, and runs the background
+# jobs (thumbnails, metadata extraction, video transcoding).
+server:
+  # -- Number of server replicas. More than one replica needs a `ReadWriteMany` library volume.
+  # @section -- Server Deployment
+  replicaCount: 1
+  # -- Deployment update strategy. `Recreate` releases the `ReadWriteOnce` library volume before the new pod starts.
+  # @section -- Server Deployment
+  strategy:
+    type: Recreate
+  # -- Annotations added to the Deployment (templated).
+  # @section -- Server Deployment
+  deploymentAnnotations: {}
+
+  image:
+    # -- Image repository.
+    # @section -- Server Image
+    repository: ghcr.io/immich-app/immich-server
+    # -- Image tag. Defaults to the chart `appVersion`.
+    # @section -- Server Image
+    tag: ""
+    # -- Image pull policy.
+    # @section -- Server Image
+    pullPolicy: IfNotPresent
+
+  # -- Annotations added to the pod (templated).
+  # @section -- Server Pod
+  podAnnotations: {}
+  # -- Labels added to the pod (templated).
+  # @section -- Server Pod
+  podLabels: {}
+  # -- Pod security context. Overrides the top-level `podSecurityContext`, e.g. to add `supplementalGroups` for a
+  # GPU used for video transcoding.
+  # @section -- Server Pod
+  podSecurityContext: {}
+  # -- Priority class for the pod.
+  # @section -- Server Pod
+  priorityClassName: ""
+  # -- Runtime class for the pod, e.g. `nvidia` for NVENC transcoding.
+  # @section -- Server Pod
+  runtimeClassName: ""
+  # -- Pod DNS policy (templated).
+  # @section -- Server Pod
+  dnsPolicy: ""
+  # -- Pod DNS config (templated).
+  # @section -- Server Pod
+  dnsConfig: {}
+  # -- Init containers (templated).
+  # @section -- Server Pod
+  initContainers: []
+  # -- Extra volumes added to the pod (templated), e.g. external libraries or `/dev/dri` for hardware transcoding.
+  # @section -- Server Pod
+  extraVolumes: []
+  #  - name: external-library
+  #    persistentVolumeClaim:
+  #      claimName: photos
+
+  # -- Container security context.
+  # @section -- Server Container
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+  # -- Container resource requests and limits.
+  # @section -- Server Container
+  resources: {}
+  #  requests:
+  #    cpu: 500m
+  #    memory: 1Gi
+  #  limits:
+  #    memory: 4Gi
+  # -- Container liveness probe.
+  # @section -- Server Container
+  livenessProbe:
+    httpGet:
+      path: /api/server/ping
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  # -- Container readiness probe.
+  # @section -- Server Container
+  readinessProbe:
+    httpGet:
+      path: /api/server/ping
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Container startup probe. Allows up to 10 minutes for the database migrations to run on startup.
+  # @section -- Server Container
+  startupProbe:
+    httpGet:
+      path: /api/server/ping
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 60
+  # -- Extra environment variables (templated). They take precedence over the variables set by the chart.
+  # @section -- Server Container
+  extraEnv: []
+  #  - name: IMMICH_CONFIG_OAUTH_CLIENT_SECRET
+  #    valueFrom:
+  #      secretKeyRef:
+  #        name: immich-oauth
+  #        key: client-secret
+  # -- Extra environment variable sources (templated).
+  # @section -- Server Container
+  extraEnvFrom: []
+  # -- Extra volume mounts added to the container (templated).
+  # @section -- Server Container
+  extraVolumeMounts: []
+  #  - name: external-library
+  #    mountPath: /mnt/photos
+  #    readOnly: true
+
+  # -- Node labels for pod assignment. Overrides the top-level `nodeSelector`.
+  # @section -- Server Scheduling
+  nodeSelector: {}
+  # -- Tolerations for pod assignment. Overrides the top-level `tolerations`.
+  # @section -- Server Scheduling
+  tolerations: []
+  # -- Affinity rules for pod assignment (templated). Overrides the top-level `affinity`.
+  # @section -- Server Scheduling
+  affinity: {}
+  # -- Topology spread constraints for the pod (templated). Overrides the top-level `topologySpreadConstraints`.
+  # @section -- Server Scheduling
+  topologySpreadConstraints: []
+
+  service:
+    # -- Service type.
+    # @section -- Server Service
+    type: ClusterIP
+    # -- Service port. The container listens on port 2283.
+    # @section -- Server Service
+    port: 2283
+    # -- Annotations added to the Service (templated).
+    # @section -- Server Service
+    annotations: {}
+
+# The machine learning server (ghcr.io/immich-app/immich-machine-learning), used for smart search, facial
+# recognition and OCR. Immich tries `externalUrls` first, in order, then the in-cluster server. With no URL at all,
+# machine learning is turned off in Immich.
+machineLearning:
+  # -- Deploy the machine learning server.
+  # @section -- Machine Learning
+  enabled: true
+  # -- URLs of machine learning servers outside the chart, e.g. `[http://gpu-desktop:3003]`. They are tried before
+  # the in-cluster server, which stays as a fallback while `enabled` is true.
+  # @section -- Machine Learning
+  externalUrls: []
+
+  # -- Number of machine learning replicas.
+  # @section -- Machine Learning Deployment
+  replicaCount: 1
+  # -- Deployment update strategy. `Recreate` releases a `ReadWriteOnce` model cache volume before the new pod
+  # starts.
+  # @section -- Machine Learning Deployment
+  strategy:
+    type: Recreate
+  # -- Annotations added to the Deployment (templated).
+  # @section -- Machine Learning Deployment
+  deploymentAnnotations: {}
+
+  image:
+    # -- Image repository.
+    # @section -- Machine Learning Image
+    repository: ghcr.io/immich-app/immich-machine-learning
+    # -- Image tag. Defaults to the chart `appVersion`.
+    # @section -- Machine Learning Image
+    tag: ""
+    # -- Hardware acceleration variant, appended to the tag: `cuda`, `rocm`, `openvino`, `armnn` or `rknn`. Empty
+    # uses the CPU image. Each variant needs its device in the pod, see the README.
+    # @section -- Machine Learning Image
+    variant: ""
+    # -- Image pull policy.
+    # @section -- Machine Learning Image
+    pullPolicy: IfNotPresent
+
+  # -- Annotations added to the pod (templated).
+  # @section -- Machine Learning Pod
+  podAnnotations: {}
+  # -- Labels added to the pod (templated).
+  # @section -- Machine Learning Pod
+  podLabels: {}
+  # -- Pod security context. Overrides the top-level `podSecurityContext`, e.g. to add `supplementalGroups` for the
+  # GPU device group.
+  # @section -- Machine Learning Pod
+  podSecurityContext: {}
+  # -- Priority class for the pod.
+  # @section -- Machine Learning Pod
+  priorityClassName: ""
+  # -- Runtime class for the pod, e.g. `nvidia` for the `cuda` variant.
+  # @section -- Machine Learning Pod
+  runtimeClassName: ""
+  # -- Pod DNS policy (templated).
+  # @section -- Machine Learning Pod
+  dnsPolicy: ""
+  # -- Pod DNS config (templated).
+  # @section -- Machine Learning Pod
+  dnsConfig: {}
+  # -- Init containers (templated).
+  # @section -- Machine Learning Pod
+  initContainers: []
+  # -- Extra volumes added to the pod (templated), e.g. `/dev/dri` for the `openvino` or `rocm` variants.
+  # @section -- Machine Learning Pod
+  extraVolumes: []
+  #  - name: dri
+  #    hostPath:
+  #      path: /dev/dri
+
+  # -- Container security context.
+  # @section -- Machine Learning Container
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+  # -- Container resource requests and limits. Add the GPU here for hardware acceleration, e.g.
+  # `nvidia.com/gpu: 1`.
+  # @section -- Machine Learning Container
+  resources: {}
+  #  requests:
+  #    cpu: 500m
+  #    memory: 2Gi
+  #  limits:
+  #    memory: 6Gi
+  #    nvidia.com/gpu: 1
+  # -- Container liveness probe.
+  # @section -- Machine Learning Container
+  livenessProbe:
+    httpGet:
+      path: /ping
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  # -- Container readiness probe.
+  # @section -- Machine Learning Container
+  readinessProbe:
+    httpGet:
+      path: /ping
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Container startup probe. Allows up to 10 minutes for models preloaded with
+  # `MACHINE_LEARNING_PRELOAD__*` to download.
+  # @section -- Machine Learning Container
+  startupProbe:
+    httpGet:
+      path: /ping
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 60
+  # -- Extra environment variables (templated), e.g. `MACHINE_LEARNING_*` tuning or `IMMICH_LOG_LEVEL`. They take
+  # precedence over the variables set by the chart.
+  # @section -- Machine Learning Container
+  extraEnv: []
+  #  - name: MACHINE_LEARNING_MODEL_TTL
+  #    value: "600"
+  # -- Extra environment variable sources (templated).
+  # @section -- Machine Learning Container
+  extraEnvFrom: []
+  # -- Extra volume mounts added to the container (templated).
+  # @section -- Machine Learning Container
+  extraVolumeMounts: []
+  #  - name: dri
+  #    mountPath: /dev/dri
+
+  # -- Node labels for pod assignment. Overrides the top-level `nodeSelector`.
+  # @section -- Machine Learning Scheduling
+  nodeSelector: {}
+  # -- Tolerations for pod assignment. Overrides the top-level `tolerations`.
+  # @section -- Machine Learning Scheduling
+  tolerations: []
+  # -- Affinity rules for pod assignment (templated). Overrides the top-level `affinity`.
+  # @section -- Machine Learning Scheduling
+  affinity: {}
+  # -- Topology spread constraints for the pod (templated). Overrides the top-level `topologySpreadConstraints`.
+  # @section -- Machine Learning Scheduling
+  topologySpreadConstraints: []
+
+  service:
+    # -- Service port. The Service is always `ClusterIP`; the container listens on port 3003.
+    # @section -- Machine Learning Service
+    port: 3003
+    # -- Annotations added to the Service (templated).
+    # @section -- Machine Learning Service
+    annotations: {}
+
+  persistence:
+    # -- Persist the model cache (`/cache`), so models are not downloaded again when the pod is replaced. When
+    # disabled, an emptyDir is used.
+    # @section -- Machine Learning Persistence
+    enabled: false
+    # -- Use an existing PVC instead of creating one.
+    # @section -- Machine Learning Persistence
+    existingClaim: ""
+    # -- StorageClass for the PVC. Empty uses the cluster default.
+    # @section -- Machine Learning Persistence
+    storageClass: ""
+    # -- PVC access mode.
+    # @section -- Machine Learning Persistence
+    accessMode: ReadWriteOnce
+    # -- PVC size.
+    # @section -- Machine Learning Persistence
+    size: 10Gi
+    # -- Keep the PVC when the release is uninstalled (`helm.sh/resource-policy: keep`).
+    # @section -- Machine Learning Persistence
+    keep: false
+    # -- Annotations added to the PVC (templated).
+    # @section -- Machine Learning Persistence
+    annotations: {}
+
+ingress:
+  # -- Create an Ingress for the server Service.
+  # @section -- Networking
+  enabled: false
+  # -- IngressClass name.
+  # @section -- Networking
+  className: ""
+  # -- Annotations added to the Ingress (templated). Raise the upload size limit of your ingress controller, e.g.
+  # `nginx.ingress.kubernetes.io/proxy-body-size: "0"`, or large videos fail to upload.
+  # @section -- Networking
+  annotations: {}
+  #  nginx.ingress.kubernetes.io/proxy-body-size: "0"
+  # -- Ingress hosts and paths.
+  # @section -- Networking
+  hosts:
+    - host: immich.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  # -- Ingress TLS configuration.
+  # @section -- Networking
+  tls: []
+  #  - secretName: immich-tls
+  #    hosts:
+  #      - immich.example.com
+
+# Requires the Gateway API CRDs and a Gateway controller (see https://gateway-api.sigs.k8s.io/guides/).
+httpRoute:
+  # -- Create a Gateway API HTTPRoute for the server Service.
+  # @section -- Networking
+  enabled: false
+  # -- Annotations added to the HTTPRoute (templated).
+  # @section -- Networking
+  annotations: {}
+  # -- Gateways the HTTPRoute is attached to.
+  # @section -- Networking
+  parentRefs:
+    - name: gateway
+      sectionName: http
+      # namespace: default
+  # -- Hostnames matched by the HTTPRoute.
+  # @section -- Networking
+  hostnames:
+    - immich.example.com
+  # -- HTTPRoute rules. Each rule is routed to the server Service.
+  # @section -- Networking
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+
+persistence:
+  library:
+    # -- Persist the library (`/data`): uploaded originals, thumbnails, encoded videos, profile pictures and
+    # database backups. When disabled, an emptyDir is used and all photos are lost when the pod is replaced.
+    # @section -- Persistence
+    enabled: true
+    # -- Use an existing PVC instead of creating one.
+    # @section -- Persistence
+    existingClaim: ""
+    # -- StorageClass for the PVC. Empty uses the cluster default.
+    # @section -- Persistence
+    storageClass: ""
+    # -- PVC access mode. Use `ReadWriteMany` for more than one server replica.
+    # @section -- Persistence
+    accessMode: ReadWriteOnce
+    # -- PVC size.
+    # @section -- Persistence
+    size: 100Gi
+    # -- Keep the PVC when the release is uninstalled (`helm.sh/resource-policy: keep`).
+    # @section -- Persistence
+    keep: true
+    # -- Annotations added to the PVC (templated).
+    # @section -- Persistence
+    annotations: {}
+  cache:
+    # -- Persist the server cache (`/cache`). Immich rebuilds it when it is lost, so an emptyDir is used by default.
+    # Upstream recommends fast storage (SSD) for it.
+    # @section -- Persistence
+    enabled: false
+    # -- Use an existing PVC instead of creating one.
+    # @section -- Persistence
+    existingClaim: ""
+    # -- StorageClass for the PVC. Empty uses the cluster default.
+    # @section -- Persistence
+    storageClass: ""
+    # -- PVC access mode.
+    # @section -- Persistence
+    accessMode: ReadWriteOnce
+    # -- PVC size.
+    # @section -- Persistence
+    size: 10Gi
+    # -- Keep the PVC when the release is uninstalled (`helm.sh/resource-policy: keep`).
+    # @section -- Persistence
+    keep: false
+    # -- Annotations added to the PVC (templated).
+    # @section -- Persistence
+    annotations: {}
+
+# Immich serves Prometheus metrics on two ports of the server container: 8081 for the API and 8082 for the
+# background jobs (microservices). The machine learning server has no metrics.
+metrics:
+  # -- Turn on Immich's metrics (`IMMICH_TELEMETRY_INCLUDE=all`) and add the metrics ports to the server container.
+  # Also turned on by `metrics.service.enabled` or `metrics.serviceMonitor.enabled`. Limit the metrics with
+  # `IMMICH_TELEMETRY_INCLUDE` or `IMMICH_TELEMETRY_EXCLUDE` in `server.extraEnv`.
+  # @section -- Metrics
+  enabled: false
+  service:
+    # -- Create a Service for the metrics endpoints. Always created when `metrics.serviceMonitor.enabled` is true.
+    # @section -- Metrics
+    enabled: false
+    # -- Metrics Service type.
+    # @section -- Metrics
+    type: ClusterIP
+    # -- Metrics Service port for the API metrics.
+    # @section -- Metrics
+    apiPort: 8081
+    # -- Metrics Service port for the background job metrics.
+    # @section -- Metrics
+    microservicesPort: 8082
+    # -- Annotations added to the metrics Service (templated).
+    # @section -- Metrics
+    annotations: {}
+  serviceMonitor:
+    # -- Create a Prometheus Operator ServiceMonitor that scrapes both metrics ports.
+    # @section -- Metrics
+    enabled: false
+    # -- Namespace for the ServiceMonitor. Defaults to the release namespace.
+    # @section -- Metrics
+    namespace: ""
+    # -- Extra labels, e.g. to match your Prometheus `serviceMonitorSelector`.
+    # @section -- Metrics
+    labels: {}
+    # -- Annotations added to the ServiceMonitor (templated).
+    # @section -- Metrics
+    annotations: {}
+    # -- Scrape interval.
+    # @section -- Metrics
+    interval: 30s
+    # -- Scrape timeout.
+    # @section -- Metrics
+    scrapeTimeout: 10s
+    # -- Relabelings applied before scraping.
+    # @section -- Metrics
+    relabelings: []
+    # -- Relabelings applied to scraped samples.
+    # @section -- Metrics
+    metricRelabelings: []
+
+# Immich configuration. Everything not set here can be set with environment variables in `server.extraEnv`, see
+# https://docs.immich.app/install/environment-variables
+immich:
+  # -- Time zone of the server and machine learning containers (`TZ`), e.g. `America/New_York`. Used for log
+  # timestamps, scheduled jobs and photos without a time zone in their metadata.
+  # @section -- Immich
+  timezone: ""
+
+  # Immich config file (`IMMICH_CONFIG_FILE`), mounted at /config. Settings in the file are locked in the
+  # administration UI; every other setting can still be changed there. Set at most one of `settings`,
+  # `existingConfigMap.name` and `existingSecret.name`. See https://docs.immich.app/install/config-file
+  config:
+    # -- Immich settings, written as JSON to a ConfigMap. Only the keys you set are applied, e.g.
+    # `{ffmpeg: {crf: 23}, oauth: {enabled: true}}`. `machineLearning.urls` and `machineLearning.enabled` are set by
+    # the chart from the `machineLearning` values.
+    # @section -- Config File
+    settings: {}
+    existingConfigMap:
+      # -- Use the config file from an existing ConfigMap.
+      # @section -- Config File
+      name: ""
+      # -- Key in the existing ConfigMap holding the config file. The extension says how it is read: `.json` or
+      # `.yaml`.
+      # @section -- Config File
+      key: immich-config.json
+    existingSecret:
+      # -- Use the config file from an existing Secret, e.g. when it holds OAuth or SMTP credentials.
+      # @section -- Config File
+      name: ""
+      # -- Key in the existing Secret holding the config file. The extension says how it is read: `.json` or
+      # `.yaml`.
+      # @section -- Config File
+      key: immich-config.json
+
+  # Postgres database. Immich does not bundle one, and it needs the VectorChord extension: use the
+  # ghcr.io/immich-app/postgres image, or a CloudNativePG cluster with a VectorChord image. Connect with `uri`, or
+  # with `host`, `port`, `name`, `username` and `password`. Each of them can also come from `existingSecret`.
+  database:
+    # -- Postgres connection URL (`DB_URL`), e.g. `postgresql://immich:password@postgres:5432/immich`. Add
+    # `?sslmode=require` to connect over TLS. When set, every other connection setting is ignored.
+    # @section -- Database
+    uri: ""
+    # -- Postgres host (`DB_HOSTNAME`).
+    # @section -- Database
+    host: ""
+    # -- Postgres port (`DB_PORT`).
+    # @section -- Database
+    port: 5432
+    # -- Database name (`DB_DATABASE_NAME`).
+    # @section -- Database
+    name: immich
+    # -- Database user (`DB_USERNAME`). Immich expects a superuser, so that it can create and update the
+    # VectorChord extension.
+    # @section -- Database
+    username: ""
+    # -- Database password (`DB_PASSWORD`).
+    # @section -- Database
+    password: ""
+    # -- TLS mode (`DB_SSL_MODE`): `disable`, `allow`, `prefer`, `require` or `verify-full`. Not used with `uri`.
+    # @section -- Database
+    sslMode: ""
+    # -- Vector extension (`DB_VECTOR_EXTENSION`): `vectorchord` or `pgvector`. Empty detects it, preferring
+    # VectorChord.
+    # @section -- Database
+    vectorExtension: ""
+    # -- Skip the database migrations on startup (`DB_SKIP_MIGRATIONS`).
+    # @section -- Database
+    skipMigrations: false
+    existingSecret:
+      # -- Read the connection settings named by the keys below from an existing Secret, e.g. the `<cluster>-app`
+      # Secret of a CloudNativePG cluster. Settings whose key is empty use the inline value.
+      # @section -- Database
+      name: ""
+      # -- Key holding the connection URL (`DB_URL`). CloudNativePG uses `uri`. When set, every other key is
+      # ignored.
+      # @section -- Database
+      uriKey: ""
+      # -- Key holding the host. CloudNativePG uses `host`.
+      # @section -- Database
+      hostKey: ""
+      # -- Key holding the port. CloudNativePG uses `port`.
+      # @section -- Database
+      portKey: ""
+      # -- Key holding the database name. CloudNativePG uses `dbname`.
+      # @section -- Database
+      nameKey: ""
+      # -- Key holding the user. CloudNativePG uses `username`.
+      # @section -- Database
+      usernameKey: ""
+      # -- Key holding the password. CloudNativePG uses `password`.
+      # @section -- Database
+      passwordKey: password
+
+  # Redis or a Redis-compatible server such as Valkey or Dragonfly, used for the job queues. Immich does not bundle
+  # one. Connect with `uri`, or with `host`, `port`, `dbIndex`, `username` and `password`.
+  redis:
+    # -- Redis connection URL, e.g. `redis://default:password@redis:6379/0`, or `rediss://` for TLS. The chart
+    # converts it to Immich's `ioredis://` format (`REDIS_URL`); an `ioredis://` URL is used as is. The password is
+    # not URL-decoded: use `password` for one with special characters. When set, every other connection setting
+    # is ignored.
+    # @section -- Redis
+    uri: ""
+    # -- Redis host (`REDIS_HOSTNAME`).
+    # @section -- Redis
+    host: ""
+    # -- Redis port (`REDIS_PORT`).
+    # @section -- Redis
+    port: 6379
+    # -- Redis database index (`REDIS_DBINDEX`).
+    # @section -- Redis
+    dbIndex: 0
+    # -- Redis user (`REDIS_USERNAME`), for Redis ACLs.
+    # @section -- Redis
+    username: ""
+    # -- Redis password (`REDIS_PASSWORD`).
+    # @section -- Redis
+    password: ""
+    existingSecret:
+      # -- Read the connection settings named by the keys below from an existing Secret. Settings whose key is
+      # empty use the inline value.
+      # @section -- Redis
+      name: ""
+      # -- Key holding the connection URL (`REDIS_URL`). The value must already be in Immich's `ioredis://`
+      # format: `ioredis://` followed by base64-encoded JSON ioredis options. When set, every other key is ignored.
+      # @section -- Redis
+      uriKey: ""
+      # -- Key holding the host.
+      # @section -- Redis
+      hostKey: ""
+      # -- Key holding the user.
+      # @section -- Redis
+      usernameKey: ""
+      # -- Key holding the password.
+      # @section -- Redis
+      passwordKey: password

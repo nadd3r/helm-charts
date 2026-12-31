@@ -1,0 +1,96 @@
+{{- $i := .Values.immich }}
+
+{{- /* Database: a connection URL, or a host, user and password */}}
+{{- $db := $i.database }}
+{{- $dbSecret := $db.existingSecret }}
+{{- $dbFromSecret := dict
+  "uri" (and $dbSecret.name $dbSecret.uriKey)
+  "host" (and $dbSecret.name $dbSecret.hostKey)
+  "username" (and $dbSecret.name $dbSecret.usernameKey)
+  "password" (and $dbSecret.name $dbSecret.passwordKey) }}
+{{- if and $db.uri $dbFromSecret.uri }}
+  {{- fail "Set only one of immich.database.uri and immich.database.existingSecret.uriKey." }}
+{{- end }}
+{{- if not (or $db.uri $dbFromSecret.uri) }}
+  {{- if not (or $db.host $dbFromSecret.host) }}
+    {{- fail "No database is set. Immich needs an external Postgres database with VectorChord: you must supply immich.database.uri or immich.database.host, inline or from immich.database.existingSecret." }}
+  {{- end }}
+  {{- if not (or $db.username $dbFromSecret.username) }}
+    {{- fail "immich.database.username is required, inline or from immich.database.existingSecret.usernameKey." }}
+  {{- end }}
+  {{- if not (or $db.password $dbFromSecret.password) }}
+    {{- fail "immich.database.password is required, inline or from immich.database.existingSecret.passwordKey." }}
+  {{- end }}
+  {{- if not (or $db.name (and $dbSecret.name $dbSecret.nameKey)) }}
+    {{- fail "immich.database.name is required, inline or from immich.database.existingSecret.nameKey." }}
+  {{- end }}
+  {{- if and $db.sslMode (not (has $db.sslMode (list "disable" "allow" "prefer" "require" "verify-full"))) }}
+    {{- fail (printf "immich.database.sslMode must be one of disable, allow, prefer, require or verify-full, got `%s`." $db.sslMode) }}
+  {{- end }}
+{{- end }}
+{{- if and $db.uri (not (regexMatch "^postgres(ql)?://" $db.uri)) }}
+  {{- fail "immich.database.uri must be a Postgres connection URL starting with postgresql:// or postgres://." }}
+{{- end }}
+{{- if and $db.vectorExtension (not (has $db.vectorExtension (list "vectorchord" "pgvector"))) }}
+  {{- fail (printf "immich.database.vectorExtension must be vectorchord or pgvector, got `%s`." $db.vectorExtension) }}
+{{- end }}
+
+{{- /* Redis: a connection URL or a host */}}
+{{- $redis := $i.redis }}
+{{- $redisSecret := $redis.existingSecret }}
+{{- $redisUriFromSecret := and $redisSecret.name $redisSecret.uriKey }}
+{{- if and $redis.uri $redisUriFromSecret }}
+  {{- fail "Set only one of immich.redis.uri and immich.redis.existingSecret.uriKey." }}
+{{- end }}
+{{- if not (or $redis.uri $redisUriFromSecret $redis.host (and $redisSecret.name $redisSecret.hostKey)) }}
+  {{- fail "No Redis is set. Immich needs an external Redis or Valkey server: you must supply immich.redis.uri or immich.redis.host, inline or from immich.redis.existingSecret." }}
+{{- end }}
+{{- if and $redis.uri (not (regexMatch "^(rediss?|ioredis)://" $redis.uri)) }}
+  {{- fail "immich.redis.uri must start with redis://, rediss:// or ioredis://." }}
+{{- end }}
+{{- if and $redis.uri (regexMatch "^rediss?://" $redis.uri) }}
+  {{- $u := urlParse $redis.uri }}
+  {{- if not (regexMatch "^[^:/]+(:[0-9]+)?$|^\\[[0-9a-fA-F:]+\\](:[0-9]+)?$" $u.host) }}
+    {{- fail "immich.redis.uri has no valid host, e.g. redis://default:password@redis:6379/0." }}
+  {{- end }}
+  {{- if not (regexMatch "^/?[0-9]*$" $u.path) }}
+    {{- fail "The path of immich.redis.uri must be the database index, e.g. redis://redis:6379/0." }}
+  {{- end }}
+{{- end }}
+
+{{- /* Config file */}}
+{{- $config := $i.config }}
+{{- if gt (len (compact (list (ternary "settings" "" (not (empty $config.settings))) $config.existingConfigMap.name $config.existingSecret.name))) 1 }}
+  {{- fail "Set only one of immich.config.settings, immich.config.existingConfigMap.name and immich.config.existingSecret.name." }}
+{{- end }}
+{{- with $config.settings.machineLearning }}
+  {{- if or (hasKey . "urls") (hasKey . "url") (hasKey . "enabled") }}
+    {{- fail "immich.config.settings.machineLearning.urls and .enabled are set by the chart: use machineLearning.enabled and machineLearning.externalUrls instead." }}
+  {{- end }}
+{{- end }}
+{{- range (list $config.existingConfigMap.key $config.existingSecret.key) }}
+  {{- if not (regexMatch "^[A-Za-z0-9._-]+\\.(json|ya?ml)$" .) }}
+    {{- fail (printf "The config file key `%s` must be a file name ending in .json, .yaml or .yml." .) }}
+  {{- end }}
+{{- end }}
+
+{{- /* Machine learning */}}
+{{- $variant := .Values.machineLearning.image.variant }}
+{{- if and $variant (not (has $variant (list "cuda" "rocm" "openvino" "armnn" "rknn"))) }}
+  {{- fail (printf "machineLearning.image.variant must be one of cuda, rocm, openvino, armnn or rknn, got `%s`." $variant) }}
+{{- end }}
+{{- range .Values.machineLearning.externalUrls }}
+  {{- if not (regexMatch "^https?://" .) }}
+    {{- fail (printf "machineLearning.externalUrls must be http:// or https:// URLs, got `%s`." .) }}
+  {{- end }}
+{{- end }}
+
+{{- /* Networking validation */}}
+{{- if and .Values.httpRoute.enabled (empty .Values.httpRoute.parentRefs) }}
+  {{- fail "httpRoute.enabled requires at least one entry in httpRoute.parentRefs." }}
+{{- end }}
+
+{{- /* extraObjects validation */}}
+{{- if not (kindIs "slice" .Values.extraObjects) }}
+  {{- fail "extraObjects must be a list of Kubernetes manifests." }}
+{{- end }}

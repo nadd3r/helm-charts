@@ -1,0 +1,21 @@
+{{- range $volume := list "library" "cache" }}
+  {{- $p := index $.Values.persistence $volume }}
+  {{- if and $p.enabled (not $p.existingClaim) }}
+---
+{{ include "immich.pvc" (dict
+  "name" (printf "%s-%s" (include "immich.fullname" $) $volume)
+  "persistence" $p
+  "labels" (include "immich.componentLabels" (dict "component" "server" "context" $))
+  "context" $) }}
+  {{- end }}
+{{- end }}
+{{- $ml := .Values.machineLearning }}
+{{- if and $ml.enabled $ml.persistence.enabled (not $ml.persistence.existingClaim) }}
+{{- $component := dict "component" "machine-learning" "context" $ }}
+---
+{{ include "immich.pvc" (dict
+  "name" (include "immich.componentName" $component)
+  "persistence" $ml.persistence
+  "labels" (include "immich.componentLabels" $component)
+  "context" $) }}
+{{- end }}

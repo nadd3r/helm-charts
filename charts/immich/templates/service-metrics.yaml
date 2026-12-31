@@ -1,0 +1,27 @@
+{{- if (include "immich.metricsServiceEnabled" .) }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "immich.fullname" . }}-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "immich.labels" . | nindent 4 }}
+    app.kubernetes.io/component: metrics
+  {{- with (include "immich.annotations" (dict "annotations" .Values.metrics.service.annotations "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.metrics.service.type }}
+  ports:
+    - name: metrics-api
+      port: {{ .Values.metrics.service.apiPort }}
+      targetPort: metrics-api
+      protocol: TCP
+    - name: metrics-ms
+      port: {{ .Values.metrics.service.microservicesPort }}
+      targetPort: metrics-ms
+      protocol: TCP
+  selector:
+    {{- include "immich.componentSelectorLabels" (dict "component" "server" "context" $) | nindent 4 }}
+{{- end }}
