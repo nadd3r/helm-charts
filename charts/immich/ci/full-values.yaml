@@ -1,0 +1,30 @@
+immich:
+  timezone: Europe/Berlin
+  config:
+    settings:
+      ffmpeg:
+        crf: 23
+      oauth:
+        enabled: false
+  database:
+    uri: postgresql://immich:password@postgres:5432/immich?sslmode=require
+    vectorExtension: vectorchord
+  redis:
+    uri: rediss://default:password@redis:6380/1
+machineLearning:
+  image:
+    variant: cuda
+  runtimeClassName: nvidia
+  resources:
+    limits:
+      nvidia.com/gpu: 1
+persistence:
+  cache:
+    enabled: true
+metrics:
+  serviceMonitor:
+    enabled: true
+ingress:
+  enabled: true
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"

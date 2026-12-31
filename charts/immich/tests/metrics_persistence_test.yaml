@@ -1,0 +1,171 @@
+suite: metrics and persistence
+templates:
+  - templates/service-metrics.yaml
+  - templates/servicemonitor.yaml
+  - templates/pvc.yaml
+  - templates/configmap.yaml
+  - templates/deployment.yaml
+  - templates/secret.yaml
+  - templates/configmap-config.yaml
+release:
+  name: test
+values:
+  - values/base.yaml
+tests:
+  - it: renders no metrics resources by default
+    templates:
+      - templates/service-metrics.yaml
+      - templates/servicemonitor.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: does not turn on metrics by default
+    templates:
+      - templates/configmap.yaml
+      - templates/deployment.yaml
+    asserts:
+      - notExists:
+          path: data.IMMICH_TELEMETRY_INCLUDE
+        template: templates/configmap.yaml
+      - lengthEqual:
+          path: spec.template.spec.containers[0].ports
+          count: 1
+        template: templates/deployment.yaml
+
+  - it: turns on metrics and adds the metrics ports
+    templates:
+      - templates/configmap.yaml
+      - templates/deployment.yaml
+    set:
+      metrics.enabled: true
+    asserts:
+      - equal:
+          path: data.IMMICH_TELEMETRY_INCLUDE
+          value: all
+        template: templates/configmap.yaml
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: metrics-api
+            containerPort: 8081
+            protocol: TCP
+        template: templates/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: metrics-ms
+            containerPort: 8082
+            protocol: TCP
+        template: templates/deployment.yaml
+
+  - it: creates the metrics Service for both ports
+    template: templates/service-metrics.yaml
+    set:
+      metrics.service.enabled: true
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-immich-metrics
+      - equal:
+          path: spec.ports
+          value:
+            - name: metrics-api
+              port: 8081
+              targetPort: metrics-api
+              protocol: TCP
+            - name: metrics-ms
+              port: 8082
+              targetPort: metrics-ms
+              protocol: TCP
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: server
+
+  - it: creates the metrics Service and turns on metrics with the ServiceMonitor
+    templates:
+      - templates/service-metrics.yaml
+      - templates/servicemonitor.yaml
+      - templates/configmap.yaml
+    set:
+      metrics.serviceMonitor.enabled: true
+      metrics.serviceMonitor.labels:
+        release: prometheus
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/service-metrics.yaml
+      - equal:
+          path: data.IMMICH_TELEMETRY_INCLUDE
+          value: all
+        template: templates/configmap.yaml
+      - equal:
+          path: metadata.labels.release
+          value: prometheus
+        template: templates/servicemonitor.yaml
+      - equal:
+          path: spec.endpoints
+          value:
+            - port: metrics-api
+              path: /metrics
+              interval: 30s
+              scrapeTimeout: 10s
+            - port: metrics-ms
+              path: /metrics
+              interval: 30s
+              scrapeTimeout: 10s
+        template: templates/servicemonitor.yaml
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: metrics
+        template: templates/servicemonitor.yaml
+
+  - it: creates the library PVC and keeps it on uninstall
+    template: templates/pvc.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: test-immich-library
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: spec.resources.requests.storage
+          value: 100Gi
+
+  - it: creates the cache PVCs when enabled
+    template: templates/pvc.yaml
+    set:
+      persistence.cache.enabled: true
+      persistence.cache.storageClass: fast
+      machineLearning.persistence.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 3
+      - equal:
+          path: metadata.name
+          value: test-immich-cache
+        documentIndex: 1
+      - equal:
+          path: spec.storageClassName
+          value: fast
+        documentIndex: 1
+      - notExists:
+          path: metadata.annotations
+        documentIndex: 1
+      - equal:
+          path: metadata.name
+          value: test-immich-machine-learning
+        documentIndex: 2
+
+  - it: creates no PVC for existing claims or disabled persistence
+    template: templates/pvc.yaml
+    set:
+      persistence.library.existingClaim: photos
+      machineLearning.enabled: false
+      machineLearning.persistence.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
