@@ -1,0 +1,248 @@
+suite: configuration
+templates:
+  - templates/configmap.yaml
+  - templates/secret.yaml
+release:
+  name: test
+values:
+  - values/base.yaml
+tests:
+  - it: uses SQLite by default
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data
+          value:
+            TZ: UTC
+            ALLOW_SIGNUP: "false"
+            DB_ENGINE: sqlite
+
+  - it: renders no Secret by default
+    template: templates/secret.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: sets the Postgres settings and stores the password in the Secret
+    templates:
+      - templates/configmap.yaml
+      - templates/secret.yaml
+    set:
+      mealie.database.engine: postgres
+      mealie.database.host: postgres
+      mealie.database.username: mealie
+      mealie.database.password: db-password
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            DB_ENGINE: postgres
+            POSTGRES_SERVER: postgres
+            POSTGRES_PORT: "5432"
+            POSTGRES_DB: mealie
+            POSTGRES_USER: mealie
+        template: templates/configmap.yaml
+      - notExists:
+          path: data.POSTGRES_PASSWORD
+        template: templates/configmap.yaml
+      - equal:
+          path: data
+          value:
+            POSTGRES_PASSWORD: ZGItcGFzc3dvcmQ=
+        template: templates/secret.yaml
+
+  - it: uses the connection URL instead of the separate settings
+    templates:
+      - templates/configmap.yaml
+      - templates/secret.yaml
+    set:
+      mealie.database.engine: postgres
+      mealie.database.uri: postgresql://mealie:pw@db:5432/mealie
+    asserts:
+      - notExists:
+          path: data.POSTGRES_SERVER
+        template: templates/configmap.yaml
+      - notExists:
+          path: data.POSTGRES_PORT
+        template: templates/configmap.yaml
+      - equal:
+          path: data.POSTGRES_URL_OVERRIDE
+          decodeBase64: true
+          value: postgresql://mealie:pw@db:5432/mealie
+        template: templates/secret.yaml
+
+  - it: renders no Secret when every credential comes from an existing Secret
+    template: templates/secret.yaml
+    set:
+      mealie.database.engine: postgres
+      mealie.database.host: postgres
+      mealie.database.username: mealie
+      mealie.database.existingSecret.name: mealie-db
+      mealie.smtp:
+        enabled: true
+        host: smtp.example.com
+        fromEmail: mealie@example.com
+        username: mailer
+        existingSecret:
+          name: mealie-smtp
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: sets the general settings
+    template: templates/configmap.yaml
+    set:
+      mealie.baseUrl: https://recipes.example.com/
+      mealie.timezone: America/New_York
+      mealie.allowSignup: true
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            BASE_URL: https://recipes.example.com
+            TZ: America/New_York
+            ALLOW_SIGNUP: "true"
+
+  - it: takes the base URL from the HTTPRoute
+    template: templates/configmap.yaml
+    set:
+      httpRoute.enabled: true
+      httpRoute.hostnames:
+        - "{{ .Release.Name }}.example.com"
+    asserts:
+      - equal:
+          path: data.BASE_URL
+          value: https://test.example.com
+
+  - it: takes the base URL from the Ingress
+    template: templates/configmap.yaml
+    set:
+      ingress.enabled: true
+    asserts:
+      - equal:
+          path: data.BASE_URL
+          value: http://mealie.example.com
+
+  - it: uses https for an Ingress with TLS
+    template: templates/configmap.yaml
+    set:
+      ingress.enabled: true
+      ingress.tls:
+        - secretName: mealie-tls
+          hosts:
+            - mealie.example.com
+    asserts:
+      - equal:
+          path: data.BASE_URL
+          value: https://mealie.example.com
+
+  - it: sets the SMTP settings
+    templates:
+      - templates/configmap.yaml
+      - templates/secret.yaml
+    set:
+      mealie.smtp:
+        enabled: true
+        host: smtp.example.com
+        port: 465
+        authStrategy: SSL
+        fromEmail: mealie@example.com
+        username: mailer
+        password: smtp-password
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            SMTP_HOST: smtp.example.com
+            SMTP_PORT: "465"
+            SMTP_AUTH_STRATEGY: SSL
+            SMTP_FROM_NAME: Mealie
+            SMTP_FROM_EMAIL: mealie@example.com
+            SMTP_USER: mailer
+        template: templates/configmap.yaml
+      - equal:
+          path: data.SMTP_PASSWORD
+          decodeBase64: true
+          value: smtp-password
+        template: templates/secret.yaml
+
+  - it: sets the OIDC settings
+    templates:
+      - templates/configmap.yaml
+      - templates/secret.yaml
+    set:
+      mealie.baseUrl: https://mealie.example.com
+      mealie.oidc:
+        enabled: true
+        configurationUrl: https://id.example.com/.well-known/openid-configuration
+        clientId: mealie
+        clientSecret: oidc-secret
+        providerName: Example ID
+        adminGroup: admins
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            OIDC_AUTH_ENABLED: "true"
+            OIDC_CONFIGURATION_URL: https://id.example.com/.well-known/openid-configuration
+            OIDC_CLIENT_ID: mealie
+            OIDC_PROVIDER_NAME: Example ID
+            OIDC_SIGNUP_ENABLED: "true"
+            OIDC_AUTO_REDIRECT: "false"
+            OIDC_ADMIN_GROUP: admins
+        template: templates/configmap.yaml
+      - notExists:
+          path: data.OIDC_USER_GROUP
+        template: templates/configmap.yaml
+      - equal:
+          path: data.OIDC_CLIENT_SECRET
+          decodeBase64: true
+          value: oidc-secret
+        template: templates/secret.yaml
+
+  - it: sets the LDAP settings
+    templates:
+      - templates/configmap.yaml
+      - templates/secret.yaml
+    set:
+      mealie.ldap:
+        enabled: true
+        serverUrl: ldaps://ldap.example.com
+        baseDn: ou=users,dc=example,dc=com
+        queryBind: cn=mealie,dc=example,dc=com
+        queryPassword: ldap-password
+        adminFilter: (memberOf=cn=admins,dc=example,dc=com)
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            LDAP_AUTH_ENABLED: "true"
+            LDAP_SERVER_URL: ldaps://ldap.example.com
+            LDAP_BASE_DN: ou=users,dc=example,dc=com
+            LDAP_QUERY_BIND: cn=mealie,dc=example,dc=com
+            LDAP_ADMIN_FILTER: (memberOf=cn=admins,dc=example,dc=com)
+            LDAP_ID_ATTRIBUTE: uid
+            LDAP_NAME_ATTRIBUTE: name
+            LDAP_MAIL_ATTRIBUTE: mail
+            LDAP_ENABLE_STARTTLS: "false"
+            LDAP_TLS_INSECURE: "false"
+        template: templates/configmap.yaml
+      - equal:
+          path: data.LDAP_QUERY_PASSWORD
+          decodeBase64: true
+          value: ldap-password
+        template: templates/secret.yaml
+
+  - it: leaves out disabled integrations
+    template: templates/configmap.yaml
+    set:
+      mealie.smtp.host: smtp.example.com
+      mealie.oidc.clientId: mealie
+      mealie.ldap.serverUrl: ldap://ldap
+    asserts:
+      - notExists:
+          path: data.SMTP_HOST
+      - notExists:
+          path: data.OIDC_CLIENT_ID
+      - notExists:
+          path: data.LDAP_SERVER_URL

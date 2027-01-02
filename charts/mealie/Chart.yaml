@@ -1,0 +1,22 @@
+apiVersion: v2
+name: mealie
+description: Mealie, a self-hosted recipe manager and meal planner.
+type: application
+version: 0.1.0
+appVersion: "v3.33.0"
+kubeVersion: ">=1.29.0-0"
+home: https://mealie.io
+icon: https://raw.githubusercontent.com/mealie-recipes/mealie/mealie-next/frontend/public/icons/android-chrome-512x512.png
+sources:
+  - https://github.com/mealie-recipes/mealie
+  - https://github.com/nadd3r/helm-charts/tree/main/charts/mealie
+keywords:
+  - mealie
+  - recipes
+  - meal-planning
+  - shopping-list
+  - cooking
+maintainers:
+  - name: David Nader
+    email: noreply@sud0.net
+    url: https://github.com/nadd3r

@@ -1,0 +1,45 @@
+replicaCount: 2
+strategy:
+  type: RollingUpdate
+serviceAccount:
+  create: true
+persistence:
+  accessMode: ReadWriteMany
+  keep: false
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 1024m
+  tls:
+    - secretName: mealie-tls
+      hosts:
+        - mealie.example.com
+mealie:
+  timezone: Europe/Berlin
+  allowSignup: true
+  database:
+    engine: postgres
+    host: postgres
+    username: mealie
+    password: db-password
+  smtp:
+    enabled: true
+    host: smtp.example.com
+    port: 465
+    authStrategy: SSL
+    fromEmail: mealie@example.com
+    username: mailer
+    password: smtp-password
+  oidc:
+    enabled: true
+    configurationUrl: https://id.example.com/.well-known/openid-configuration
+    clientId: mealie
+    clientSecret: oidc-secret
+    providerName: Example ID
+    autoRedirect: true
+    userGroup: mealie-users
+    adminGroup: mealie-admins
+extraEnv:
+  - name: LOG_LEVEL
+    value: debug

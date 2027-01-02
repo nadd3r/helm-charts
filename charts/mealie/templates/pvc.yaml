@@ -1,0 +1,27 @@
+{{- $p := .Values.persistence }}
+{{- if and $p.enabled (not $p.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "mealie.claimName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mealie.labels" . | nindent 4 }}
+  {{- $annotations := deepCopy (default (dict) $p.annotations) }}
+  {{- if $p.keep }}
+    {{- $_ := set $annotations "helm.sh/resource-policy" "keep" }}
+  {{- end }}
+  {{- with (include "mealie.annotations" (dict "annotations" $annotations "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  accessModes:
+    - {{ $p.accessMode }}
+  {{- with $p.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $p.size }}
+{{- end }}

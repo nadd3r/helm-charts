@@ -1,0 +1,226 @@
+# Mealie
+
+<img src="https://raw.githubusercontent.com/mealie-recipes/mealie/mealie-next/frontend/public/icons/android-chrome-512x512.png" align="right" width="92" alt="Mealie logo">
+
+{{ template "repo.intro" . }}
+
+{{ template "repo.upstreamNotice" . }}
+
+{{ template "repo.prerequisites" . }}
+- A PersistentVolume provisioner for the data volume, or an existing PVC
+- A PostgreSQL database, if `mealie.database.engine` is `postgres`. The chart does not deploy one
+- The Gateway API CRDs and a Gateway controller, if `httpRoute.enabled` is true
+
+{{ template "repo.install" . }}
+
+{{ template "repo.upgrade" . }}
+
+Mealie applies the database migrations of the new version when it starts, and the startup probe allows up to 5
+minutes for them. Create a backup on the _Backups_ page of the administration settings before upgrading, and read the
+[Mealie release notes](https://github.com/mealie-recipes/mealie/releases) first.
+
+{{ template "repo.uninstall" . }}
+
+The data PVC is kept (`persistence.keep`), so recipe images, backups and the SQLite database survive an uninstall;
+delete it yourself when you no longer need it. A Postgres database is outside the chart and is not touched.
+
+{{ template "repo.configuration" . }}
+
+### First Login
+
+On a new installation, Mealie creates an administrator with the email `changeme@example.com` and the password
+`MyPassword`. Log in and change both right away. Sign-up is closed by default (`mealie.allowSignup`): invite users
+from the administration UI, or let them in with OIDC or LDAP.
+
+### How Settings Reach Mealie
+
+Mealie is configured with environment variables. The chart writes the `mealie` values to a ConfigMap, inline
+credentials to a Secret, and loads both into the container. Values from existing Secrets are set as `secretKeyRef`
+variables. Any other [setting](https://mealie.io/documentation/getting-started/installation/backend-config/)
+can be set with `extraEnv`, which takes precedence over the variables set by the chart:
+
+```yaml
+extraEnv:
+  - name: DEFAULT_GROUP
+    value: Kitchen
+  - name: TOKEN_TIME
+    value: "168"
+  - name: THEME_LIGHT_PRIMARY
+    value: "#3D5AFE"
+```
+
+`mealie.baseUrl` is the URL users open Mealie at. It is used in emails, notifications and the OIDC callback. When
+it is empty, the chart uses the first `httpRoute.hostnames` entry (as `https://`), or the first `ingress.hosts`
+entry.
+
+### Database
+
+Mealie uses SQLite by default, stored in the data volume. It needs nothing else and suits most households. With
+SQLite, only one replica is supported.
+
+To use PostgreSQL instead, set `mealie.database.engine` to `postgres` and connect with a URL
+(`mealie.database.uri`) or with the separate settings (`host`, `port`, `name`, `username`, `password`). Every
+setting can be read from an existing Secret by naming its key. For example, with a
+[CloudNativePG](https://cloudnative-pg.io) cluster named `mealie-db`:
+
+```yaml
+mealie:
+  database:
+    engine: postgres
+    existingSecret:
+      name: mealie-db-app
+      uriKey: uri
+```
+
+Or with the separate settings from the same Secret:
+
+```yaml
+mealie:
+  database:
+    engine: postgres
+    existingSecret:
+      name: mealie-db-app
+      hostKey: host
+      portKey: port
+      nameKey: dbname
+      usernameKey: username
+      passwordKey: password
+```
+
+Mealie only accepts URLs starting with `postgresql://`. The database user only needs to own the database; Mealie
+creates its own tables.
+
+Switching an existing installation between SQLite and Postgres does not move the data. Create a backup in the
+administration UI, switch, and restore the backup in the new installation.
+
+### Email
+
+Mealie sends invitations and password resets by email. To use an SMTP server, with the password from an existing
+Secret:
+
+```yaml
+mealie:
+  smtp:
+    enabled: true
+    host: smtp.example.com
+    port: 587
+    authStrategy: TLS # STARTTLS; SSL for port 465, NONE for neither
+    fromEmail: mealie@example.com
+    username: mealie@example.com
+    existingSecret:
+      name: mealie-smtp
+      passwordKey: password
+```
+
+Send a test email from the administration settings to check it.
+
+### OpenID Connect
+
+To log in with an OpenID Connect provider such as Authentik, Authelia, Keycloak or Pocket ID, register a client with
+the redirect URI `<baseUrl>/login`, e.g. `https://mealie.example.com/login`, and set:
+
+```yaml
+mealie:
+  oidc:
+    enabled: true
+    configurationUrl: https://auth.example.com/application/o/mealie/.well-known/openid-configuration
+    clientId: mealie
+    providerName: Authentik
+    userGroup: mealie-users
+    adminGroup: mealie-admins
+    existingSecret:
+      name: mealie-oidc
+      clientSecretKey: client-secret
+```
+
+`userGroup` and `adminGroup` need the provider to send a `groups` claim. Other OIDC settings, such as
+`OIDC_REMEMBER_ME`, `OIDC_SIGNOUT_ENABLED` or `OIDC_USER_CLAIM`, can be set with `extraEnv`. See
+[Mealie's OIDC guide](https://mealie.io/documentation/getting-started/authentication/oidc-v2/).
+
+### LDAP
+
+To let LDAP users log in alongside Mealie's own users:
+
+```yaml
+mealie:
+  ldap:
+    enabled: true
+    serverUrl: ldaps://ldap.example.com
+    baseDn: ou=users,dc=example,dc=com
+    queryBind: cn=mealie,ou=services,dc=example,dc=com
+    userFilter: (memberOf=cn=mealie,ou=groups,dc=example,dc=com)
+    adminFilter: (memberOf=cn=admins,ou=groups,dc=example,dc=com)
+    existingSecret:
+      name: mealie-ldap
+      queryPasswordKey: password
+```
+
+For a server with a certificate from a private CA, mount the CA and point Mealie at it:
+
+```yaml
+extraVolumes:
+  - name: ca
+    configMap:
+      name: internal-ca
+extraVolumeMounts:
+  - name: ca
+    mountPath: /etc/mealie/ca
+    readOnly: true
+extraEnv:
+  - name: LDAP_TLS_CACERTFILE
+    value: /etc/mealie/ca/ca.crt
+```
+
+The same works for an OIDC provider with `OIDC_TLS_CACERTFILE`.
+
+### AI Features
+
+Mealie's AI features (the AI ingredient parser, importing recipes from images or videos) work with OpenAI or any
+OpenAI-compatible API such as Ollama. AI providers are set up in the group settings of the UI and stored in the
+database, not through environment variables, so the chart has no values for them. See
+[Mealie's AI guide](https://mealie.io/documentation/getting-started/installation/ai-providers/).
+
+### Storage
+
+The data PVC (`persistence`) is mounted at `/app/data` and holds recipe images, backups, the SQLite database and
+the secret keys Mealie generates on first start. Use `existingClaim` to bring your own volume. Without
+persistence, everything is lost when the pod is replaced, and every user is logged out.
+
+### Exposing Mealie
+
+Expose the Service with an Ingress (`ingress.enabled`) or a Gateway API HTTPRoute (`httpRoute.enabled`). Backups
+and migrations from other recipe managers can be large: raise the request body size limit of your proxy to match
+Mealie's own limit (`MAX_UPLOAD_SIZE_MB`, 1024 MiB by default).
+
+```yaml
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 1024m
+  hosts:
+    - host: mealie.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: mealie-tls
+      hosts:
+        - mealie.example.com
+```
+
+### Security Context
+
+The Mealie image starts as root, changes the owner of `/app` and switches to UID 911. The chart runs the container
+as UID and GID 911 from the start instead, with a read-only root filesystem and no capabilities; `fsGroup` makes the
+data volume writable. To run it as another UID, set `podSecurityContext.runAsUser`, `runAsGroup` and `fsGroup`
+together.
+
+## Limitations
+
+- The chart does not deploy PostgreSQL.
+- With SQLite, only one replica is supported. With Postgres, more than one replica needs a `ReadWriteMany` data
+  volume, and every replica runs Mealie's scheduled tasks.
+- AI providers are configured in the UI, not by the chart.
+
+{{ template "repo.reference" . }}

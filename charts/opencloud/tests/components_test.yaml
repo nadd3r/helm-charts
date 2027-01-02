@@ -154,7 +154,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: shumc/imagor:1.10.7
+          value: shumc/imagor:1.11.1
       - equal:
           path: spec.template.spec.containers[0].envFrom[0]
           value:
@@ -249,7 +249,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: collabora/code:26.04.6.2.1
+          value: collabora/code:26.04.7.1.1
       - contains:
           path: spec.template.spec.containers[0].env
           content:

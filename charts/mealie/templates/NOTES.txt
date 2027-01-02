@@ -1,0 +1,26 @@
+{{- $fullname := include "mealie.fullname" . }}
+{{- $baseUrl := include "mealie.baseUrl" . }}
+Mealie is running in namespace {{ .Release.Namespace }}.
+
+Access it at:
+{{- if or .Values.httpRoute.enabled .Values.ingress.enabled .Values.mealie.baseUrl }}
+  {{ $baseUrl }}
+{{- else }}
+
+  kubectl -n {{ .Release.Namespace }} port-forward service/{{ $fullname }} 9000:{{ .Values.service.port }}
+
+and open http://localhost:9000.
+{{- end }}
+
+On a new installation, log in with the default administrator, changeme@example.com and password MyPassword,
+and change both right away.
+{{- if not $baseUrl }}
+
+mealie.baseUrl is not set, so links in emails and notifications point to http://localhost:8080. Set it to the
+URL users open Mealie at.
+{{- end }}
+{{- if not .Values.persistence.enabled }}
+
+WARNING: persistence.enabled is false. Recipe images, backups{{ if eq .Values.mealie.database.engine "sqlite" }}, the
+SQLite database{{ end }} and login sessions are lost when the pod is replaced.
+{{- end }}

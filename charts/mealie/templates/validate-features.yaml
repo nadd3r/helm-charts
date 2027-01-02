@@ -1,0 +1,125 @@
+{{- $m := .Values.mealie }}
+
+{{- /* General */}}
+{{- if and $m.baseUrl (not (regexMatch "^https?://[^/]+" $m.baseUrl)) }}
+  {{- fail (printf "mealie.baseUrl must be an http:// or https:// URL, got `%s`." $m.baseUrl) }}
+{{- end }}
+
+{{- /* Database: SQLite, or Postgres with a connection URL or a host, user and password */}}
+{{- $db := $m.database }}
+{{- $dbSecret := $db.existingSecret }}
+{{- $dbFromSecret := dict
+  "uri" (and $dbSecret.name $dbSecret.uriKey)
+  "host" (and $dbSecret.name $dbSecret.hostKey)
+  "name" (and $dbSecret.name $dbSecret.nameKey)
+  "username" (and $dbSecret.name $dbSecret.usernameKey)
+  "password" (and $dbSecret.name $dbSecret.passwordKey) }}
+{{- if not (has $db.engine (list "sqlite" "postgres")) }}
+  {{- fail (printf "mealie.database.engine must be sqlite or postgres, got `%v`." $db.engine) }}
+{{- end }}
+{{- if eq $db.engine "sqlite" }}
+  {{- if or $db.uri $db.host $db.username $db.password $dbSecret.name }}
+    {{- fail "Postgres connection settings are set in mealie.database, but mealie.database.engine is sqlite. Set mealie.database.engine to postgres, or remove the connection settings." }}
+  {{- end }}
+  {{- if gt (int .Values.replicaCount) 1 }}
+    {{- fail "replicaCount must be 1 with SQLite. Use mealie.database.engine=postgres for more than one replica." }}
+  {{- end }}
+{{- else }}
+  {{- if and $db.uri $dbFromSecret.uri }}
+    {{- fail "Set only one of mealie.database.uri and mealie.database.existingSecret.uriKey." }}
+  {{- end }}
+  {{- if not (or $db.uri $dbFromSecret.uri) }}
+    {{- if not (or $db.host $dbFromSecret.host) }}
+      {{- fail "mealie.database.engine is postgres but no database is set. Mealie needs an external Postgres database: you must supply mealie.database.uri or mealie.database.host, inline or from mealie.database.existingSecret." }}
+    {{- end }}
+    {{- if not (or $db.username $dbFromSecret.username) }}
+      {{- fail "mealie.database.username is required, inline or from mealie.database.existingSecret.usernameKey." }}
+    {{- end }}
+    {{- if not (or $db.password $dbFromSecret.password) }}
+      {{- fail "mealie.database.password is required, inline or from mealie.database.existingSecret.passwordKey." }}
+    {{- end }}
+    {{- if not (or $db.name $dbFromSecret.name) }}
+      {{- fail "mealie.database.name is required, inline or from mealie.database.existingSecret.nameKey." }}
+    {{- end }}
+  {{- end }}
+  {{- if and $db.uri (not (hasPrefix "postgresql://" $db.uri)) }}
+    {{- fail "mealie.database.uri must start with postgresql:// (Mealie does not accept postgres://)." }}
+  {{- end }}
+  {{- $p := .Values.persistence }}
+  {{- if and (gt (int .Values.replicaCount) 1) $p.enabled (not $p.existingClaim) (ne $p.accessMode "ReadWriteMany") }}
+    {{- fail "replicaCount above 1 needs a shared data volume: set persistence.accessMode to ReadWriteMany, or use persistence.existingClaim." }}
+  {{- end }}
+{{- end }}
+
+{{- /* SMTP */}}
+{{- $smtp := $m.smtp }}
+{{- if $smtp.enabled }}
+  {{- if not $smtp.host }}
+    {{- fail "mealie.smtp.enabled requires mealie.smtp.host." }}
+  {{- end }}
+  {{- if not $smtp.fromEmail }}
+    {{- fail "mealie.smtp.enabled requires mealie.smtp.fromEmail." }}
+  {{- end }}
+  {{- if not $smtp.fromName }}
+    {{- fail "mealie.smtp.enabled requires mealie.smtp.fromName." }}
+  {{- end }}
+  {{- if not (has $smtp.authStrategy (list "TLS" "SSL" "NONE")) }}
+    {{- fail (printf "mealie.smtp.authStrategy must be TLS, SSL or NONE, got `%v`." $smtp.authStrategy) }}
+  {{- end }}
+  {{- $smtpUser := or $smtp.username (and $smtp.existingSecret.name $smtp.existingSecret.usernameKey) }}
+  {{- $smtpPassword := or $smtp.password (and $smtp.existingSecret.name $smtp.existingSecret.passwordKey) }}
+  {{- if and $smtpUser (not $smtpPassword) }}
+    {{- fail "mealie.smtp.username is set without a password: you must supply mealie.smtp.password or mealie.smtp.existingSecret.name." }}
+  {{- end }}
+  {{- if and $smtpPassword (not $smtpUser) }}
+    {{- fail "An SMTP password is set without a user: you must supply mealie.smtp.username, inline or from mealie.smtp.existingSecret.usernameKey." }}
+  {{- end }}
+{{- end }}
+
+{{- /* OIDC */}}
+{{- $oidc := $m.oidc }}
+{{- if $oidc.enabled }}
+  {{- if not $oidc.configurationUrl }}
+    {{- fail "mealie.oidc.enabled requires mealie.oidc.configurationUrl." }}
+  {{- else if not (regexMatch "^https?://" $oidc.configurationUrl) }}
+    {{- fail (printf "mealie.oidc.configurationUrl must be an http:// or https:// URL, got `%s`." $oidc.configurationUrl) }}
+  {{- end }}
+  {{- if not (or $oidc.clientId (and $oidc.existingSecret.name $oidc.existingSecret.clientIdKey)) }}
+    {{- fail "mealie.oidc.enabled requires a client ID: you must supply mealie.oidc.clientId, inline or from mealie.oidc.existingSecret.clientIdKey." }}
+  {{- end }}
+  {{- if not (or $oidc.clientSecret (and $oidc.existingSecret.name $oidc.existingSecret.clientSecretKey)) }}
+    {{- fail "mealie.oidc.enabled requires a client secret: you must supply mealie.oidc.clientSecret or mealie.oidc.existingSecret.name." }}
+  {{- end }}
+  {{- if not (include "mealie.baseUrl" .) }}
+    {{- fail "mealie.oidc.enabled requires the public URL of Mealie for the OIDC callback: set mealie.baseUrl, or enable httpRoute or ingress." }}
+  {{- end }}
+{{- end }}
+
+{{- /* LDAP */}}
+{{- $ldap := $m.ldap }}
+{{- if $ldap.enabled }}
+  {{- if not $ldap.serverUrl }}
+    {{- fail "mealie.ldap.enabled requires mealie.ldap.serverUrl." }}
+  {{- else if not (regexMatch "^ldaps?://" $ldap.serverUrl) }}
+    {{- fail (printf "mealie.ldap.serverUrl must be an ldap:// or ldaps:// URL, got `%s`." $ldap.serverUrl) }}
+  {{- end }}
+  {{- if not $ldap.baseDn }}
+    {{- fail "mealie.ldap.enabled requires mealie.ldap.baseDn." }}
+  {{- end }}
+  {{- if and $ldap.queryBind (not (or $ldap.queryPassword $ldap.existingSecret.name)) }}
+    {{- fail "mealie.ldap.queryBind is set without a password: you must supply mealie.ldap.queryPassword or mealie.ldap.existingSecret.name." }}
+  {{- end }}
+  {{- if and (not $ldap.queryBind) (or $ldap.queryPassword $ldap.existingSecret.name) }}
+    {{- fail "An LDAP query password is set without mealie.ldap.queryBind." }}
+  {{- end }}
+{{- end }}
+
+{{- /* Networking validation */}}
+{{- if and .Values.httpRoute.enabled (empty .Values.httpRoute.parentRefs) }}
+  {{- fail "httpRoute.enabled requires at least one entry in httpRoute.parentRefs." }}
+{{- end }}
+
+{{- /* extraObjects validation */}}
+{{- if not (kindIs "slice" .Values.extraObjects) }}
+  {{- fail "extraObjects must be a list of Kubernetes manifests." }}
+{{- end }}

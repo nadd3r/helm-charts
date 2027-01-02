@@ -766,7 +766,7 @@ the chart's settings from its own `<release>-opencloud-<service>-env` ConfigMap,
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | imagor.image.repository | string | `"shumc/imagor"` | Image repository. Use `shumc/imagor-magick` for more input formats. |
-| imagor.image.tag | string | `"1.10.7"` | Image tag. |
+| imagor.image.tag | string | `"1.11.1"` | Image tag. |
 | imagor.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy. |
 
 ### imagor Pod
@@ -828,7 +828,7 @@ the chart's settings from its own `<release>-opencloud-<service>-env` ConfigMap,
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | tika.image.repository | string | `"apache/tika"` | Image repository. |
-| tika.image.tag | string | `"4.2.0"` | Image tag. Append `-full` for OCR and more formats, at the cost of a much larger image. |
+| tika.image.tag | string | `"4.3.0"` | Image tag. Append `-full` for OCR and more formats, at the cost of a much larger image. |
 | tika.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy. |
 
 ### Tika Pod
@@ -989,7 +989,7 @@ the chart's settings from its own `<release>-opencloud-<service>-env` ConfigMap,
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | collabora.image.repository | string | `"collabora/code"` | Image repository. |
-| collabora.image.tag | string | `"26.04.6.2.1"` | Image tag. |
+| collabora.image.tag | string | `"26.04.7.1.1"` | Image tag. |
 | collabora.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy. |
 
 ### Collabora Pod
