@@ -44,6 +44,7 @@ cosign verify ghcr.io/nadd3r/helm-charts/<chart>:<version> \
 | [external-services](charts/external-services) | Operator that exposes servers outside the cluster, with health checks. |
 | [immich](charts/immich)                       | Immich, a self-hosted photo and video management solution.             |
 | [kanbn](charts/kanbn)                         | Kan, an open-source project management tool and Trello alternative.    |
+| [mealie](charts/mealie)                       | Mealie, a self-hosted recipe manager and meal planner.                 |
 | [searxng](charts/searxng)                     | SearXNG, a privacy-respecting metasearch engine.                       |
 | [sillytavern](charts/sillytavern)             | SillyTavern, a local interface for text generation LLMs.               |
 

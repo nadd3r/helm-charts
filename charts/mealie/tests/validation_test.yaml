@@ -1,0 +1,353 @@
+suite: validation
+templates:
+  - templates/validate-features.yaml
+values:
+  - values/base.yaml
+tests:
+  - it: passes with the default values
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects a base URL without a scheme
+    set:
+      mealie.baseUrl: mealie.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.baseUrl must be an http:// or https:// URL"
+
+  # Database
+  - it: rejects an unknown database engine
+    set:
+      mealie.database.engine: mysql
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.database.engine must be sqlite or postgres"
+
+  - it: rejects Postgres settings with SQLite
+    set:
+      mealie.database.host: postgres
+    asserts:
+      - failedTemplate:
+          errorPattern: "but mealie.database.engine is sqlite"
+
+  - it: rejects more than one replica with SQLite
+    set:
+      replicaCount: 2
+    asserts:
+      - failedTemplate:
+          errorPattern: "replicaCount must be 1 with SQLite"
+
+  - it: requires a database with Postgres
+    set:
+      mealie.database.engine: postgres
+    asserts:
+      - failedTemplate:
+          errorPattern: "no database is set"
+
+  - it: requires a database user
+    set:
+      mealie.database.engine: postgres
+      mealie.database.host: postgres
+      mealie.database.password: pw
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.database.username is required"
+
+  - it: requires a database password
+    set:
+      mealie.database.engine: postgres
+      mealie.database.host: postgres
+      mealie.database.username: mealie
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.database.password is required"
+
+  - it: requires a database name
+    set:
+      mealie.database.engine: postgres
+      mealie.database.host: postgres
+      mealie.database.username: mealie
+      mealie.database.password: pw
+      mealie.database.name: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.database.name is required"
+
+  - it: accepts the separate database settings from an existing Secret
+    set:
+      mealie.database.engine: postgres
+      mealie.database.existingSecret:
+        name: mealie-db-app
+        hostKey: host
+        usernameKey: username
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: accepts only a database URL
+    set:
+      mealie.database.engine: postgres
+      mealie.database.uri: postgresql://mealie:pw@db/mealie
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: accepts only a database URL from an existing Secret
+    set:
+      mealie.database.engine: postgres
+      mealie.database.existingSecret.name: mealie-db-app
+      mealie.database.existingSecret.uriKey: uri
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects two database URLs
+    set:
+      mealie.database.engine: postgres
+      mealie.database.uri: postgresql://mealie:pw@db/mealie
+      mealie.database.existingSecret.name: mealie-db-app
+      mealie.database.existingSecret.uriKey: uri
+    asserts:
+      - failedTemplate:
+          errorPattern: "Set only one of mealie.database.uri"
+
+  - it: requires a postgresql:// URL
+    set:
+      mealie.database.engine: postgres
+      mealie.database.uri: postgres://mealie:pw@db/mealie
+    asserts:
+      - failedTemplate:
+          errorPattern: "must start with postgresql://"
+
+  - it: requires a shared volume for more than one replica
+    set:
+      replicaCount: 2
+      mealie.database.engine: postgres
+      mealie.database.uri: postgresql://mealie:pw@db/mealie
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs a shared data volume"
+
+  - it: accepts more than one replica with Postgres and a ReadWriteMany volume
+    set:
+      replicaCount: 2
+      persistence.accessMode: ReadWriteMany
+      mealie.database.engine: postgres
+      mealie.database.uri: postgresql://mealie:pw@db/mealie
+    asserts:
+      - notFailedTemplate: {}
+
+  # SMTP
+  - it: requires an SMTP host
+    set:
+      mealie.smtp.enabled: true
+      mealie.smtp.fromEmail: mealie@example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.smtp.enabled requires mealie.smtp.host"
+
+  - it: requires an SMTP sender address
+    set:
+      mealie.smtp.enabled: true
+      mealie.smtp.host: smtp.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.smtp.enabled requires mealie.smtp.fromEmail"
+
+  - it: requires an SMTP sender name
+    set:
+      mealie.smtp:
+        enabled: true
+        host: smtp.example.com
+        fromEmail: mealie@example.com
+        fromName: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.smtp.enabled requires mealie.smtp.fromName"
+
+  - it: rejects an unknown SMTP auth strategy
+    set:
+      mealie.smtp:
+        enabled: true
+        host: smtp.example.com
+        fromEmail: mealie@example.com
+        authStrategy: STARTTLS
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.smtp.authStrategy must be TLS, SSL or NONE"
+
+  - it: requires an SMTP password with a user
+    set:
+      mealie.smtp:
+        enabled: true
+        host: smtp.example.com
+        fromEmail: mealie@example.com
+        username: mailer
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.smtp.username is set without a password"
+
+  - it: requires an SMTP user with a password
+    set:
+      mealie.smtp:
+        enabled: true
+        host: smtp.example.com
+        fromEmail: mealie@example.com
+        existingSecret:
+          name: mealie-smtp
+    asserts:
+      - failedTemplate:
+          errorPattern: "An SMTP password is set without a user"
+
+  - it: accepts SMTP without authentication
+    set:
+      mealie.smtp:
+        enabled: true
+        host: smtp.example.com
+        fromEmail: mealie@example.com
+        authStrategy: NONE
+    asserts:
+      - notFailedTemplate: {}
+
+  # OIDC
+  - it: requires an OIDC configuration URL
+    set:
+      mealie.baseUrl: https://mealie.example.com
+      mealie.oidc:
+        enabled: true
+        clientId: mealie
+        clientSecret: secret
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.oidc.enabled requires mealie.oidc.configurationUrl"
+
+  - it: rejects an OIDC configuration URL without a scheme
+    set:
+      mealie.baseUrl: https://mealie.example.com
+      mealie.oidc:
+        enabled: true
+        configurationUrl: id.example.com
+        clientId: mealie
+        clientSecret: secret
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.oidc.configurationUrl must be an http:// or https:// URL"
+
+  - it: requires an OIDC client ID
+    set:
+      mealie.baseUrl: https://mealie.example.com
+      mealie.oidc:
+        enabled: true
+        configurationUrl: https://id.example.com/.well-known/openid-configuration
+        clientSecret: secret
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.oidc.enabled requires a client ID"
+
+  - it: requires an OIDC client secret
+    set:
+      mealie.baseUrl: https://mealie.example.com
+      mealie.oidc:
+        enabled: true
+        configurationUrl: https://id.example.com/.well-known/openid-configuration
+        clientId: mealie
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.oidc.enabled requires a client secret"
+
+  - it: requires a base URL for OIDC
+    set:
+      mealie.oidc:
+        enabled: true
+        configurationUrl: https://id.example.com/.well-known/openid-configuration
+        clientId: mealie
+        clientSecret: secret
+    asserts:
+      - failedTemplate:
+          errorPattern: "requires the public URL of Mealie"
+
+  - it: accepts OIDC with the base URL from the HTTPRoute and credentials from a Secret
+    set:
+      httpRoute.enabled: true
+      mealie.oidc:
+        enabled: true
+        configurationUrl: https://id.example.com/.well-known/openid-configuration
+        existingSecret:
+          name: mealie-oidc
+          clientIdKey: client-id
+    asserts:
+      - notFailedTemplate: {}
+
+  # LDAP
+  - it: requires an LDAP server URL
+    set:
+      mealie.ldap:
+        enabled: true
+        baseDn: dc=example,dc=com
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.ldap.enabled requires mealie.ldap.serverUrl"
+
+  - it: rejects an LDAP server URL without an ldap scheme
+    set:
+      mealie.ldap:
+        enabled: true
+        serverUrl: https://ldap.example.com
+        baseDn: dc=example,dc=com
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.ldap.serverUrl must be an ldap:// or ldaps:// URL"
+
+  - it: requires an LDAP base DN
+    set:
+      mealie.ldap:
+        enabled: true
+        serverUrl: ldap://ldap.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.ldap.enabled requires mealie.ldap.baseDn"
+
+  - it: requires a password for the LDAP query user
+    set:
+      mealie.ldap:
+        enabled: true
+        serverUrl: ldap://ldap.example.com
+        baseDn: dc=example,dc=com
+        queryBind: cn=mealie,dc=example,dc=com
+    asserts:
+      - failedTemplate:
+          errorPattern: "mealie.ldap.queryBind is set without a password"
+
+  - it: requires an LDAP query user with a password
+    set:
+      mealie.ldap:
+        enabled: true
+        serverUrl: ldap://ldap.example.com
+        baseDn: dc=example,dc=com
+        queryPassword: secret
+    asserts:
+      - failedTemplate:
+          errorPattern: "An LDAP query password is set without mealie.ldap.queryBind"
+
+  - it: accepts anonymous LDAP
+    set:
+      mealie.ldap:
+        enabled: true
+        serverUrl: ldap://ldap.example.com
+        baseDn: dc=example,dc=com
+    asserts:
+      - notFailedTemplate: {}
+
+  # Networking and extraObjects
+  - it: requires a parentRef for the HTTPRoute
+    set:
+      httpRoute.enabled: true
+      httpRoute.parentRefs: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "httpRoute.enabled requires at least one entry in httpRoute.parentRefs"
+
+  - it: requires extraObjects to be a list
+    set:
+      extraObjects:
+        name: not-a-list
+    asserts:
+      - failedTemplate:
+          errorPattern: "extraObjects must be a list"

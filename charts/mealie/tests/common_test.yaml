@@ -1,0 +1,119 @@
+suite: common values
+templates:
+  - templates/deployment.yaml
+  - templates/service.yaml
+  - templates/configmap.yaml
+  - templates/secret.yaml
+  - templates/pvc.yaml
+  - templates/serviceaccount.yaml
+  - templates/extra-objects.yaml
+release:
+  name: test
+  namespace: test-ns
+values:
+  - values/base.yaml
+tests:
+  - it: renders standard labels and the release namespace
+    templates:
+      - templates/deployment.yaml
+      - templates/service.yaml
+      - templates/configmap.yaml
+      - templates/pvc.yaml
+    asserts:
+      - isSubset:
+          path: metadata.labels
+          content:
+            app.kubernetes.io/name: mealie
+            app.kubernetes.io/instance: test
+            app.kubernetes.io/managed-by: Helm
+      - equal:
+          path: metadata.namespace
+          value: test-ns
+
+  - it: names the resources after the release
+    templates:
+      - templates/deployment.yaml
+      - templates/service.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-mealie
+
+  - it: uses fullnameOverride
+    template: templates/deployment.yaml
+    set:
+      fullnameOverride: recipes
+    asserts:
+      - equal:
+          path: metadata.name
+          value: recipes
+
+  - it: adds commonLabels and commonAnnotations
+    templates:
+      - templates/deployment.yaml
+      - templates/service.yaml
+      - templates/configmap.yaml
+    set:
+      commonLabels:
+        team: kitchen
+      commonAnnotations:
+        owner: "{{ .Release.Name }}"
+    asserts:
+      - equal:
+          path: metadata.labels.team
+          value: kitchen
+      - equal:
+          path: metadata.annotations.owner
+          value: test
+
+  - it: merges resource annotations over commonAnnotations
+    template: templates/service.yaml
+    set:
+      commonAnnotations:
+        a: common
+        b: common
+      service.annotations:
+        b: service
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            a: common
+            b: service
+
+  - it: creates a ServiceAccount when asked
+    templates:
+      - templates/serviceaccount.yaml
+      - templates/deployment.yaml
+    set:
+      serviceAccount.create: true
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-mealie
+        template: templates/serviceaccount.yaml
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: test-mealie
+        template: templates/deployment.yaml
+
+  - it: renders no ServiceAccount by default
+    template: templates/serviceaccount.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders extraObjects with templating
+    template: templates/extra-objects.yaml
+    set:
+      extraObjects:
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "{{ .Release.Name }}-extra"
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: test-extra

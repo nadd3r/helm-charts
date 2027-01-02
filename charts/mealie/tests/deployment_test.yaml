@@ -1,0 +1,283 @@
+suite: deployment
+templates:
+  - templates/deployment.yaml
+  - templates/configmap.yaml
+  - templates/secret.yaml
+release:
+  name: test
+values:
+  - values/base.yaml
+tests:
+  - it: defaults the image tag to the chart appVersion
+    template: templates/deployment.yaml
+    chart:
+      appVersion: v1.2.3
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/mealie-recipes/mealie:v1.2.3
+
+  - it: uses the image tag when set
+    template: templates/deployment.yaml
+    set:
+      image.tag: v3.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/mealie-recipes/mealie:v3.0.0
+
+  - it: uses Recreate, one replica and port 9000
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.template.spec.containers[0].ports[0]
+          value:
+            name: http
+            containerPort: 9000
+            protocol: TCP
+
+  - it: runs as UID 911 with a read-only root filesystem
+    template: templates/deployment.yaml
+    asserts:
+      - isSubset:
+          path: spec.template.spec.securityContext
+          content:
+            runAsNonRoot: true
+            runAsUser: 911
+            runAsGroup: 911
+            fsGroup: 911
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: probes the about endpoint
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /api/app/about
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /api/app/about
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /api/app/about
+
+  - it: mounts the data PVC and tmp
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: data
+              mountPath: /app/data
+            - name: tmp
+              mountPath: /tmp
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: test-mealie-data
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir: {}
+
+  - it: uses an existing claim
+    template: templates/deployment.yaml
+    set:
+      persistence.existingClaim: recipes
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: recipes
+
+  - it: uses an emptyDir without persistence
+    template: templates/deployment.yaml
+    set:
+      persistence.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            emptyDir: {}
+
+  - it: loads only the env ConfigMap without inline credentials
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - configMapRef:
+                name: test-mealie-env
+      - notExists:
+          path: spec.template.spec.containers[0].env
+      - exists:
+          path: spec.template.metadata.annotations["checksum/env"]
+      - notExists:
+          path: spec.template.metadata.annotations["checksum/secret"]
+
+  - it: loads the Secret with inline credentials
+    template: templates/deployment.yaml
+    set:
+      mealie.database.engine: postgres
+      mealie.database.host: postgres
+      mealie.database.username: mealie
+      mealie.database.password: secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].envFrom
+          content:
+            secretRef:
+              name: test-mealie-secrets
+      - exists:
+          path: spec.template.metadata.annotations["checksum/secret"]
+
+  - it: reads values from existing Secrets with secretKeyRef
+    template: templates/deployment.yaml
+    set:
+      mealie.database.engine: postgres
+      mealie.database.existingSecret:
+        name: mealie-db-app
+        hostKey: host
+        usernameKey: username
+      mealie.oidc:
+        enabled: true
+        configurationUrl: https://id.example.com/.well-known/openid-configuration
+        existingSecret:
+          name: mealie-oidc
+          clientIdKey: client-id
+      mealie.baseUrl: https://mealie.example.com
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: POSTGRES_SERVER
+              valueFrom:
+                secretKeyRef:
+                  name: mealie-db-app
+                  key: host
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: mealie-db-app
+                  key: username
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mealie-db-app
+                  key: password
+            - name: OIDC_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: mealie-oidc
+                  key: client-id
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: mealie-oidc
+                  key: client-secret
+
+  - it: puts extraEnv after the chart variables
+    template: templates/deployment.yaml
+    set:
+      mealie.database.engine: postgres
+      mealie.database.host: postgres
+      mealie.database.username: mealie
+      mealie.database.existingSecret.name: mealie-db
+      extraEnv:
+        - name: LOG_LEVEL
+          value: "{{ .Release.Name }}"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[0].name
+          value: POSTGRES_PASSWORD
+      - equal:
+          path: spec.template.spec.containers[0].env[1]
+          value:
+            name: LOG_LEVEL
+            value: test
+
+  - it: adds extra volumes, mounts, init containers and env sources
+    template: templates/deployment.yaml
+    set:
+      extraVolumes:
+        - name: ca
+          configMap:
+            name: internal-ca
+      extraVolumeMounts:
+        - name: ca
+          mountPath: /etc/mealie/ca
+      initContainers:
+        - name: wait
+          image: busybox
+      extraEnvFrom:
+        - secretRef:
+            name: more-env
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: ca
+            configMap:
+              name: internal-ca
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: ca
+            mountPath: /etc/mealie/ca
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: wait
+      - contains:
+          path: spec.template.spec.containers[0].envFrom
+          content:
+            secretRef:
+              name: more-env
+
+  - it: sets scheduling and pod settings
+    template: templates/deployment.yaml
+    set:
+      nodeSelector:
+        kubernetes.io/arch: arm64
+      tolerations:
+        - key: dedicated
+          operator: Exists
+      priorityClassName: low
+      podLabels:
+        app: "{{ .Release.Name }}"
+      imagePullSecrets:
+        - name: regcred
+    asserts:
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            kubernetes.io/arch: arm64
+      - equal:
+          path: spec.template.spec.tolerations[0].key
+          value: dedicated
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: low
+      - equal:
+          path: spec.template.metadata.labels.app
+          value: test
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: regcred

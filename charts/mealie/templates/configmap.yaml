@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "mealie.fullname" . }}-env
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mealie.labels" . | nindent 4 }}
+  {{- with (include "mealie.annotations" (dict "context" $)) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+data:
+  {{- range (fromYamlArray (include "mealie.env" .)) }}
+    {{- if and .value (not .sensitive) (not .secretName) }}
+  {{ .name }}: {{ .value | quote }}
+    {{- end }}
+  {{- end }}

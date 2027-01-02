@@ -1,0 +1,459 @@
+# Default values for mealie.
+# Every value is documented in the chart README, grouped by section.
+
+# -- Override the chart name.
+# @section -- Common
+nameOverride: ""
+# -- Override the fully qualified app name.
+# @section -- Common
+fullnameOverride: ""
+# -- Labels added to every resource (templated).
+# @section -- Common
+commonLabels: {}
+# -- Annotations added to every resource (templated).
+# @section -- Common
+commonAnnotations: {}
+# -- Extra Kubernetes manifests to deploy alongside the chart (templated).
+# @section -- Common
+extraObjects: []
+#  - apiVersion: v1
+#    kind: ConfigMap
+#    metadata:
+#      name: example
+#    data:
+#      key: value
+
+# -- Number of replicas. Must be 1 with SQLite. With Postgres, more than one replica needs a `ReadWriteMany` data
+# volume, and every replica runs Mealie's scheduled tasks.
+# @section -- Deployment
+replicaCount: 1
+# -- Deployment update strategy. `Recreate` releases the `ReadWriteOnce` data volume before the new pod starts.
+# @section -- Deployment
+strategy:
+  type: Recreate
+# -- Annotations added to the Deployment (templated).
+# @section -- Deployment
+deploymentAnnotations: {}
+
+image:
+  # -- Image repository.
+  # @section -- Image
+  repository: ghcr.io/mealie-recipes/mealie
+  # -- Image tag. Defaults to the chart `appVersion`.
+  # @section -- Image
+  tag: ""
+  # -- Image pull policy.
+  # @section -- Image
+  pullPolicy: IfNotPresent
+# -- Secrets for pulling images from a private registry, e.g. `[{name: regcred}]`.
+# @section -- Image
+imagePullSecrets: []
+
+serviceAccount:
+  # -- Create a ServiceAccount.
+  # @section -- Service Account
+  create: false
+  # -- Automatically mount the ServiceAccount's API credentials.
+  # @section -- Service Account
+  automount: false
+  # -- Annotations added to the ServiceAccount (templated).
+  # @section -- Service Account
+  annotations: {}
+  # -- ServiceAccount name. Generated from the fullname template when empty and `create` is true.
+  # @section -- Service Account
+  name: ""
+
+# -- Annotations added to the pod (templated).
+# @section -- Pod
+podAnnotations: {}
+# -- Labels added to the pod (templated).
+# @section -- Pod
+podLabels: {}
+# -- Pod security context. The Mealie image starts as root and switches to UID 911 itself; the chart runs it as
+# UID and GID 911 from the start, so the entrypoint skips its `chown` and user switch. `fsGroupChangePolicy:
+# OnRootMismatch` avoids changing the owner of every file in the data volume on each start.
+# @section -- Pod
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 911
+  runAsGroup: 911
+  fsGroup: 911
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+# -- Priority class for the pod.
+# @section -- Pod
+priorityClassName: ""
+# -- Pod DNS policy (templated).
+# @section -- Pod
+dnsPolicy: ""
+# -- Pod DNS config (templated).
+# @section -- Pod
+dnsConfig: {}
+# -- Init containers (templated).
+# @section -- Pod
+initContainers: []
+# -- Extra volumes added to the pod (templated), e.g. a CA certificate for LDAP or OIDC.
+# @section -- Pod
+extraVolumes: []
+#  - name: ca
+#    configMap:
+#      name: internal-ca
+
+# -- Container security context.
+# @section -- Container
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+# -- Container resource requests and limits. Upstream recommends a memory limit of about 1000M.
+# @section -- Container
+resources: {}
+#  requests:
+#    cpu: 100m
+#    memory: 512Mi
+#  limits:
+#    memory: 1000Mi
+# -- Container liveness probe.
+# @section -- Container
+livenessProbe:
+  httpGet:
+    path: /api/app/about
+    port: http
+  periodSeconds: 30
+  timeoutSeconds: 5
+  failureThreshold: 3
+# -- Container readiness probe.
+# @section -- Container
+readinessProbe:
+  httpGet:
+    path: /api/app/about
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+# -- Container startup probe. Allows up to 5 minutes for the database migrations to run on startup.
+# @section -- Container
+startupProbe:
+  httpGet:
+    path: /api/app/about
+    port: http
+  periodSeconds: 5
+  timeoutSeconds: 5
+  failureThreshold: 60
+# -- Extra environment variables (templated), e.g. any
+# [Mealie setting](https://mealie.io/documentation/getting-started/installation/backend-config/). They take
+# precedence over the variables set by the chart.
+# @section -- Container
+extraEnv: []
+#  - name: DEFAULT_GROUP
+#    value: Kitchen
+# -- Extra environment variable sources (templated).
+# @section -- Container
+extraEnvFrom: []
+# -- Extra volume mounts added to the container (templated).
+# @section -- Container
+extraVolumeMounts: []
+#  - name: ca
+#    mountPath: /etc/mealie/ca
+#    readOnly: true
+
+# -- Node labels for pod assignment.
+# @section -- Scheduling
+nodeSelector: {}
+# -- Tolerations for pod assignment.
+# @section -- Scheduling
+tolerations: []
+# -- Affinity rules for pod assignment (templated).
+# @section -- Scheduling
+affinity: {}
+# -- Topology spread constraints for the pod (templated).
+# @section -- Scheduling
+topologySpreadConstraints: []
+
+service:
+  # -- Service type.
+  # @section -- Networking
+  type: ClusterIP
+  # -- Service port. The container listens on port 9000.
+  # @section -- Networking
+  port: 9000
+  # -- Annotations added to the Service (templated).
+  # @section -- Networking
+  annotations: {}
+
+ingress:
+  # -- Create an Ingress.
+  # @section -- Networking
+  enabled: false
+  # -- IngressClass name.
+  # @section -- Networking
+  className: ""
+  # -- Annotations added to the Ingress (templated). Raise the upload size limit of your ingress controller for
+  # backups and migrations, e.g. `nginx.ingress.kubernetes.io/proxy-body-size: 1024m`.
+  # @section -- Networking
+  annotations: {}
+  #  nginx.ingress.kubernetes.io/proxy-body-size: 1024m
+  # -- Ingress hosts and paths. The first host sets `mealie.baseUrl` when it is empty.
+  # @section -- Networking
+  hosts:
+    - host: mealie.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  # -- Ingress TLS configuration.
+  # @section -- Networking
+  tls: []
+  #  - secretName: mealie-tls
+  #    hosts:
+  #      - mealie.example.com
+
+# Requires the Gateway API CRDs and a Gateway controller (see https://gateway-api.sigs.k8s.io/guides/).
+httpRoute:
+  # -- Create a Gateway API HTTPRoute.
+  # @section -- Networking
+  enabled: false
+  # -- Annotations added to the HTTPRoute (templated).
+  # @section -- Networking
+  annotations: {}
+  # -- Gateways the HTTPRoute is attached to.
+  # @section -- Networking
+  parentRefs:
+    - name: gateway
+      sectionName: http
+      # namespace: default
+  # -- Hostnames matched by the HTTPRoute. The first hostname sets `mealie.baseUrl` (as `https://`) when it is
+  # empty.
+  # @section -- Networking
+  hostnames:
+    - mealie.example.com
+  # -- HTTPRoute rules. Each rule is routed to the chart's Service.
+  # @section -- Networking
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+
+persistence:
+  # -- Persist the data directory (`/app/data`): recipe images, backups, the SQLite database and the keys Mealie
+  # generates on first start. When disabled, an emptyDir is used and everything is lost when the pod is replaced,
+  # including every login session.
+  # @section -- Persistence
+  enabled: true
+  # -- Use an existing PVC instead of creating one.
+  # @section -- Persistence
+  existingClaim: ""
+  # -- StorageClass for the PVC. Empty uses the cluster default.
+  # @section -- Persistence
+  storageClass: ""
+  # -- PVC access mode. Use `ReadWriteMany` for more than one replica.
+  # @section -- Persistence
+  accessMode: ReadWriteOnce
+  # -- PVC size.
+  # @section -- Persistence
+  size: 5Gi
+  # -- Keep the PVC when the release is uninstalled (`helm.sh/resource-policy: keep`).
+  # @section -- Persistence
+  keep: true
+  # -- Annotations added to the PVC (templated).
+  # @section -- Persistence
+  annotations: {}
+
+# Mealie configuration. Everything not set here can be set with environment variables in `extraEnv`, see
+# https://mealie.io/documentation/getting-started/installation/backend-config/
+mealie:
+  # -- Public URL of Mealie (`BASE_URL`), e.g. `https://mealie.example.com`. Used in emails, notifications and the
+  # OIDC callback. Empty uses the first `httpRoute.hostnames` or `ingress.hosts` entry.
+  # @section -- Mealie
+  baseUrl: ""
+  # -- Time zone of the server (`TZ`), e.g. `America/New_York`. Used for the daily tasks and for dates.
+  # @section -- Mealie
+  timezone: ""
+  # -- Allow anyone to sign up without an invitation (`ALLOW_SIGNUP`).
+  # @section -- Mealie
+  allowSignup: false
+
+  # Database. SQLite stores the database in the data volume and needs nothing else. Postgres is not deployed by the
+  # chart: connect with `uri`, or with `host`, `port`, `name`, `username` and `password`. Each of them can also
+  # come from `existingSecret`.
+  database:
+    # -- Database engine (`DB_ENGINE`): `sqlite` or `postgres`. The connection settings below are only used with
+    # `postgres`.
+    # @section -- Database
+    engine: sqlite
+    # -- Postgres connection URL (`POSTGRES_URL_OVERRIDE`), e.g. `postgresql://mealie:password@postgres:5432/mealie`.
+    # It must start with `postgresql://`. When set, every other connection setting is ignored.
+    # @section -- Database
+    uri: ""
+    # -- Postgres host (`POSTGRES_SERVER`).
+    # @section -- Database
+    host: ""
+    # -- Postgres port (`POSTGRES_PORT`).
+    # @section -- Database
+    port: 5432
+    # -- Database name (`POSTGRES_DB`).
+    # @section -- Database
+    name: mealie
+    # -- Database user (`POSTGRES_USER`).
+    # @section -- Database
+    username: ""
+    # -- Database password (`POSTGRES_PASSWORD`).
+    # @section -- Database
+    password: ""
+    existingSecret:
+      # -- Read the connection settings named by the keys below from an existing Secret, e.g. the `<cluster>-app`
+      # Secret of a CloudNativePG cluster. Settings whose key is empty use the inline value.
+      # @section -- Database
+      name: ""
+      # -- Key holding the connection URL. CloudNativePG uses `uri`. When set, every other key is ignored.
+      # @section -- Database
+      uriKey: ""
+      # -- Key holding the host. CloudNativePG uses `host`.
+      # @section -- Database
+      hostKey: ""
+      # -- Key holding the port. CloudNativePG uses `port`.
+      # @section -- Database
+      portKey: ""
+      # -- Key holding the database name. CloudNativePG uses `dbname`.
+      # @section -- Database
+      nameKey: ""
+      # -- Key holding the user. CloudNativePG uses `username`.
+      # @section -- Database
+      usernameKey: ""
+      # -- Key holding the password. CloudNativePG uses `password`.
+      # @section -- Database
+      passwordKey: password
+
+  # Email, used for invitations and password resets. See
+  # https://mealie.io/documentation/getting-started/installation/backend-config/#email
+  smtp:
+    # -- Send email through an SMTP server.
+    # @section -- SMTP
+    enabled: false
+    # -- SMTP server host (`SMTP_HOST`).
+    # @section -- SMTP
+    host: ""
+    # -- SMTP server port (`SMTP_PORT`).
+    # @section -- SMTP
+    port: 587
+    # -- Connection security (`SMTP_AUTH_STRATEGY`): `TLS` (STARTTLS), `SSL` or `NONE`.
+    # @section -- SMTP
+    authStrategy: TLS
+    # -- Sender name (`SMTP_FROM_NAME`).
+    # @section -- SMTP
+    fromName: Mealie
+    # -- Sender address (`SMTP_FROM_EMAIL`).
+    # @section -- SMTP
+    fromEmail: ""
+    # -- SMTP user (`SMTP_USER`). Leave it and `password` empty for a server without authentication.
+    # @section -- SMTP
+    username: ""
+    # -- SMTP password (`SMTP_PASSWORD`).
+    # @section -- SMTP
+    password: ""
+    existingSecret:
+      # -- Read the credentials named by the keys below from an existing Secret. Settings whose key is empty use
+      # the inline value.
+      # @section -- SMTP
+      name: ""
+      # -- Key holding the user.
+      # @section -- SMTP
+      usernameKey: ""
+      # -- Key holding the password.
+      # @section -- SMTP
+      passwordKey: password
+
+  # Single sign-on with an OpenID Connect provider. Register `<baseUrl>/login` as the redirect URI. See
+  # https://mealie.io/documentation/getting-started/authentication/oidc-v2/
+  oidc:
+    # -- Allow users to log in with OpenID Connect (`OIDC_AUTH_ENABLED`). Needs `mealie.baseUrl`, set or taken from
+    # the HTTPRoute or Ingress.
+    # @section -- OIDC
+    enabled: false
+    # -- Provider's discovery URL (`OIDC_CONFIGURATION_URL`), usually ending in `/.well-known/openid-configuration`.
+    # @section -- OIDC
+    configurationUrl: ""
+    # -- Client ID (`OIDC_CLIENT_ID`).
+    # @section -- OIDC
+    clientId: ""
+    # -- Client secret (`OIDC_CLIENT_SECRET`).
+    # @section -- OIDC
+    clientSecret: ""
+    # -- Name on the login button, "Login with <name>" (`OIDC_PROVIDER_NAME`).
+    # @section -- OIDC
+    providerName: OAuth
+    # -- Create a Mealie user on a user's first OIDC login (`OIDC_SIGNUP_ENABLED`).
+    # @section -- OIDC
+    signupEnabled: true
+    # -- Skip the login page and go straight to the provider (`OIDC_AUTO_REDIRECT`). Add `?direct=1` to the login
+    # URL to reach the login page.
+    # @section -- OIDC
+    autoRedirect: false
+    # -- Only members of this group, or of `adminGroup`, can log in (`OIDC_USER_GROUP`). Empty allows every user.
+    # @section -- OIDC
+    userGroup: ""
+    # -- Members of this group are Mealie administrators (`OIDC_ADMIN_GROUP`).
+    # @section -- OIDC
+    adminGroup: ""
+    existingSecret:
+      # -- Read the client credentials named by the keys below from an existing Secret. Settings whose key is
+      # empty use the inline value.
+      # @section -- OIDC
+      name: ""
+      # -- Key holding the client ID.
+      # @section -- OIDC
+      clientIdKey: ""
+      # -- Key holding the client secret.
+      # @section -- OIDC
+      clientSecretKey: client-secret
+
+  # Log in with LDAP users, alongside Mealie's own users. See
+  # https://mealie.io/documentation/getting-started/authentication/ldap/
+  ldap:
+    # -- Allow users to log in with LDAP (`LDAP_AUTH_ENABLED`).
+    # @section -- LDAP
+    enabled: false
+    # -- LDAP server URL (`LDAP_SERVER_URL`), e.g. `ldaps://ldap.example.com`.
+    # @section -- LDAP
+    serverUrl: ""
+    # -- Base DN to search for users (`LDAP_BASE_DN`), e.g. `ou=users,dc=example,dc=com`.
+    # @section -- LDAP
+    baseDn: ""
+    # -- DN of the user that searches the directory (`LDAP_QUERY_BIND`). Empty binds anonymously.
+    # @section -- LDAP
+    queryBind: ""
+    # -- Password of `queryBind` (`LDAP_QUERY_PASSWORD`).
+    # @section -- LDAP
+    queryPassword: ""
+    # -- Filter for the users who can log in (`LDAP_USER_FILTER`), e.g.
+    # `(memberOf=cn=mealie,ou=groups,dc=example,dc=com)`.
+    # @section -- LDAP
+    userFilter: ""
+    # -- Filter for the users who are Mealie administrators (`LDAP_ADMIN_FILTER`).
+    # @section -- LDAP
+    adminFilter: ""
+    # -- Attribute holding the username (`LDAP_ID_ATTRIBUTE`).
+    # @section -- LDAP
+    idAttribute: uid
+    # -- Attribute holding the display name (`LDAP_NAME_ATTRIBUTE`).
+    # @section -- LDAP
+    nameAttribute: name
+    # -- Attribute holding the email address (`LDAP_MAIL_ATTRIBUTE`).
+    # @section -- LDAP
+    mailAttribute: mail
+    # -- Upgrade an `ldap://` connection with STARTTLS (`LDAP_ENABLE_STARTTLS`).
+    # @section -- LDAP
+    startTls: false
+    # -- Do not verify the server's TLS certificate (`LDAP_TLS_INSECURE`). NOT RECOMMENDED.
+    # @section -- LDAP
+    tlsInsecure: false
+    existingSecret:
+      # -- Read the password of `queryBind` from an existing Secret.
+      # @section -- LDAP
+      name: ""
+      # -- Key holding the password.
+      # @section -- LDAP
+      queryPasswordKey: password
